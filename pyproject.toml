@@ -1,0 +1,66 @@
+[project]
+name = "lrf"
+version = "0.1.0"
+description = "Liquid Resonator Filterbanks: content-adaptive time-frequency analysis for music source separation"
+authors = [{ name = "Mai Anh Khoa" }, { name = "Hà Tuấn Anh" }]
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "torch (>=2.2,<3)",
+    "torchaudio (>=2.2,<3)",
+    "numpy (>=1.26,<3)",
+    "soundfile (>=0.12)",
+    "pyyaml (>=6.0)",
+    "tqdm (>=4.66)",
+    "museval (>=0.4)",            # BSSEval v4: cSDR / SIR / SAR
+]
+
+[tool.poetry]
+# research repo, not a library: code is run as scripts from src/ (they put src/ on sys.path themselves)
+package-mode = false
+
+# torch/torchaudio pinned to the same version per platform (reproducible numbers across machines):
+#   Windows/Linux  2.6.0+cu124   CUDA wheels, training box (GTX 1650)
+#   macOS arm64    2.6.0         PyPI
+#   macOS x86_64   2.2.2         PyPI; last release with Intel-Mac wheels, built against numpy 1.x
+[tool.poetry.dependencies]
+torch = [
+    { version = "2.6.0", source = "pytorch-cu124", markers = "sys_platform != 'darwin'" },
+    { version = "2.6.0", markers = "sys_platform == 'darwin' and platform_machine == 'arm64'" },
+    { version = "2.2.2", markers = "sys_platform == 'darwin' and platform_machine == 'x86_64'" },
+]
+torchaudio = [
+    { version = "2.6.0", source = "pytorch-cu124", markers = "sys_platform != 'darwin'" },
+    { version = "2.6.0", markers = "sys_platform == 'darwin' and platform_machine == 'arm64'" },
+    { version = "2.2.2", markers = "sys_platform == 'darwin' and platform_machine == 'x86_64'" },
+]
+numpy = [
+    { version = ">=1.26,<2", markers = "sys_platform == 'darwin' and platform_machine == 'x86_64'" },
+    { version = ">=1.26,<3", markers = "sys_platform != 'darwin' or platform_machine != 'x86_64'" },
+]
+
+# reference / same-protocol baselines: poetry install --with baselines
+[tool.poetry.group.baselines]
+optional = true
+
+[tool.poetry.group.baselines.dependencies]
+openunmix = ">=1.3"       # umxhq pretrained + UMX-16k retrain
+demucs = ">=4.0"          # htdemucs pretrained
+asteroid = ">=0.7"        # Conv-TasNet (causal)
+
+[tool.poetry.group.dev.dependencies]
+pytest = ">=8.0"
+matplotlib = ">=3.8"      # figures in docs/
+ipykernel = ">=6.29"      # notebooks/
+
+[[tool.poetry.source]]
+name = "pytorch-cu124"
+url = "https://download.pytorch.org/whl/cu124"
+priority = "explicit"     # only torch/torchaudio come from here
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[build-system]
+requires = ["poetry-core>=2.0"]
+build-backend = "poetry.core.masonry.api"

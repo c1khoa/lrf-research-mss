@@ -1,0 +1,57 @@
+# MUSDB18-HQ: data layout, standard split, preprocessing and loader defaults.
+# Used by src/data/prepare_musdb.py and src/data/dataset.py. Paths are relative to the project root.
+
+dataset:
+  name: musdb18hq
+  root: data/musdb18hq                  # extracted MUSDB18-HQ, has train/, val/ and test/
+  stems: [vocals, drums, bass, other]   # labels; also the row order of every .npy (4, T)
+  # what a model can predict; each target set must cover every stem exactly once (targets sum to the mixture)
+  groups:
+    vocals: [vocals]
+    drums: [drums]
+    bass: [bass]
+    other: [other]
+    accompaniment: [drums, bass, other]
+
+# standard split (SiSEC18, Open-Unmix, Demucs, BSRNN): 86 train + 14 valid (from MUSDB train/), 50 test.
+# On disk the 14 valid tracks live in data/musdb18hq/val/ (moved out of train/ on 2026-12-08);
+# list_tracks() checks that val/ holds exactly `valid_tracks`.
+# Track folders use safe names (src/data/rename_tracks.py: 'A - B & C' -> 'A-B_and_C'); the list below keeps
+# the official names and is converted with splits.safe_name().
+splits:
+  names: [train, valid, test]           # split names used in outputs (npy/valid, wav/valid, splits/valid.txt)
+  folders: {train: train, valid: val, test: test}   # split -> folder under dataset.root
+  expected: {train: 86, valid: 14, test: 50}
+  # official list: musdb/configs/mus.yaml `validation_tracks` (= torchaudio.datasets.musdb_hq._VALIDATION_SET)
+  # https://github.com/sigsep/sigsep-mus-db/blob/master/musdb/configs/mus.yaml
+  valid_tracks:
+    - Actions - One Minute Smile
+    - Clara Berry And Wooldog - Waltz For My Victims
+    - Johnny Lokke - Promises & Lies
+    - Patrick Talbot - A Reason To Leave
+    - Triviul - Angelsaint
+    - Alexander Ross - Goodbye Bolero
+    - Fergessen - Nos Palpitants
+    - Leaf - Summerghost
+    - Skelpolu - Human Mistakes
+    - Young Griffo - Pennies
+    - ANiMAL - Rockshow
+    - James May - On The Line
+    - Meaxic - Take A Step
+    - Traffic Experiment - Sirens
+
+prepare:
+  out: data/musdb16k
+  sample_rate: 16000                    # stereo -> mono (mean of L/R), then resample
+  formats: [npy, wav]
+  # mixture = resampled original; any other name must be a stem or a group above
+  wav_stems: [mixture, vocals, drums, bass, other, accompaniment]
+  wav_subtype: PCM_16                   # PCM_16 (~7 GB) or FLOAT (~14 GB, bit-exact)
+  workers: null                         # null = half the CPU cores
+
+loader:
+  sample_rate: 16000
+  default_targets: [vocals, drums, bass, other]
+  seg: 1.0                              # seconds per training excerpt
+  gain: [0.25, 1.25]                    # random gain per stem
+  remix: true                           # each stem from its own random track and offset

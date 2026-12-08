@@ -1,0 +1,151 @@
+split,original,safe
+train,ANiMAL - Clinic A,ANiMAL-Clinic_A
+train,ANiMAL - Easy Tiger,ANiMAL-Easy_Tiger
+train,A Classic Education - NightOwl,A_Classic_Education-NightOwl
+train,Actions - Devil's Words,Actions-Devils_Words
+train,Actions - South Of The Water,Actions-South_Of_The_Water
+train,Aimee Norwich - Child,Aimee_Norwich-Child
+train,Alexander Ross - Velvet Curtain,Alexander_Ross-Velvet_Curtain
+train,Angela Thomas Wade - Milk Cow Blues,Angela_Thomas_Wade-Milk_Cow_Blues
+train,Atlantis Bound - It Was My Fault For Waiting,Atlantis_Bound-It_Was_My_Fault_For_Waiting
+train,Auctioneer - Our Future Faces,Auctioneer-Our_Future_Faces
+train,AvaLuna - Waterduct,AvaLuna-Waterduct
+train,BigTroubles - Phantom,BigTroubles-Phantom
+train,Bill Chudziak - Children Of No-one,Bill_Chudziak-Children_Of_No-one
+train,Black Bloc - If You Want Success,Black_Bloc-If_You_Want_Success
+train,Celestial Shore - Die For Us,Celestial_Shore-Die_For_Us
+train,Chris Durban - Celebrate,Chris_Durban-Celebrate
+train,Clara Berry And Wooldog - Air Traffic,Clara_Berry_And_Wooldog-Air_Traffic
+train,Clara Berry And Wooldog - Stella,Clara_Berry_And_Wooldog-Stella
+train,Cnoc An Tursa - Bannockburn,Cnoc_An_Tursa-Bannockburn
+train,Creepoid - OldTree,Creepoid-OldTree
+train,Dark Ride - Burning Bridges,Dark_Ride-Burning_Bridges
+train,Dreamers Of The Ghetto - Heavy Love,Dreamers_Of_The_Ghetto-Heavy_Love
+train,Drumtracks - Ghost Bitch,Drumtracks-Ghost_Bitch
+train,Faces On Film - Waiting For Ga,Faces_On_Film-Waiting_For_Ga
+train,Fergessen - Back From The Start,Fergessen-Back_From_The_Start
+train,Fergessen - The Wind,Fergessen-The_Wind
+train,Flags - 54,Flags-54
+train,Giselle - Moss,Giselle-Moss
+train,Grants - PunchDrunk,Grants-PunchDrunk
+train,Helado Negro - Mitad Del Mundo,Helado_Negro-Mitad_Del_Mundo
+train,Hezekiah Jones - Borrowed Heart,Hezekiah_Jones-Borrowed_Heart
+train,Hollow Ground - Left Blind,Hollow_Ground-Left_Blind
+train,Hop Along - Sister Cities,Hop_Along-Sister_Cities
+train,Invisible Familiars - Disturbing Wildlife,Invisible_Familiars-Disturbing_Wildlife
+train,James May - All Souls Moon,James_May-All_Souls_Moon
+train,James May - Dont Let Go,James_May-Dont_Let_Go
+train,James May - If You Say,James_May-If_You_Say
+train,Jay Menon - Through My Eyes,Jay_Menon-Through_My_Eyes
+train,Johnny Lokke - Whisper To A Scream,Johnny_Lokke-Whisper_To_A_Scream
+train,"Jokers, Jacks & Kings - Sea Of Leaves",Jokers_Jacks_and_Kings-Sea_Of_Leaves
+train,Leaf - Come Around,Leaf-Come_Around
+train,Leaf - Wicked,Leaf-Wicked
+train,Lushlife - Toynbee Suite,Lushlife-Toynbee_Suite
+train,Matthew Entwistle - Dont You Ever,Matthew_Entwistle-Dont_You_Ever
+train,Meaxic - You Listen,Meaxic-You_Listen
+train,Music Delta - 80s Rock,Music_Delta-80s_Rock
+train,Music Delta - Beatles,Music_Delta-Beatles
+train,Music Delta - Britpop,Music_Delta-Britpop
+train,Music Delta - Country1,Music_Delta-Country1
+train,Music Delta - Country2,Music_Delta-Country2
+train,Music Delta - Disco,Music_Delta-Disco
+train,Music Delta - Gospel,Music_Delta-Gospel
+train,Music Delta - Grunge,Music_Delta-Grunge
+train,Music Delta - Hendrix,Music_Delta-Hendrix
+train,Music Delta - Punk,Music_Delta-Punk
+train,Music Delta - Reggae,Music_Delta-Reggae
+train,Music Delta - Rock,Music_Delta-Rock
+train,Music Delta - Rockabilly,Music_Delta-Rockabilly
+train,Night Panther - Fire,Night_Panther-Fire
+train,North To Alaska - All The Same,North_To_Alaska-All_The_Same
+train,Patrick Talbot - Set Me Free,Patrick_Talbot-Set_Me_Free
+train,Phre The Eon - Everybody's Falling Apart,Phre_The_Eon-Everybodys_Falling_Apart
+train,Port St Willow - Stay Even,Port_St_Willow-Stay_Even
+train,Remember December - C U Next Time,Remember_December-C_U_Next_Time
+train,Secret Mountains - High Horse,Secret_Mountains-High_Horse
+train,Skelpolu - Together Alone,Skelpolu-Together_Alone
+train,Snowmine - Curfews,Snowmine-Curfews
+train,Spike Mullings - Mike's Sulking,Spike_Mullings-Mikes_Sulking
+train,St Vitus - Word Gets Around,St_Vitus-Word_Gets_Around
+train,Steven Clark - Bounty,Steven_Clark-Bounty
+train,Strand Of Oaks - Spacestation,Strand_Of_Oaks-Spacestation
+train,Sweet Lights - You Let Me Down,Sweet_Lights-You_Let_Me_Down
+train,Swinging Steaks - Lost My Way,Swinging_Steaks-Lost_My_Way
+train,The Districts - Vermont,The_Districts-Vermont
+train,The Long Wait - Back Home To Blue,The_Long_Wait-Back_Home_To_Blue
+train,The Scarlet Brand - Les Fleurs Du Mal,The_Scarlet_Brand-Les_Fleurs_Du_Mal
+train,The So So Glos - Emergency,The_So_So_Glos-Emergency
+train,The Wrong'Uns - Rothko,The_WrongUns-Rothko
+train,Tim Taler - Stalker,Tim_Taler-Stalker
+train,Titanium - Haunted Age,Titanium-Haunted_Age
+train,Traffic Experiment - Once More (With Feeling),Traffic_Experiment-Once_More_With_Feeling
+train,Triviul - Dorothy,Triviul-Dorothy
+train,Voelund - Comfort Lives In Belief,Voelund-Comfort_Lives_In_Belief
+train,Wall Of Death - Femme,Wall_Of_Death-Femme
+train,Young Griffo - Blood To Bone,Young_Griffo-Blood_To_Bone
+train,Young Griffo - Facade,Young_Griffo-Facade
+valid,ANiMAL - Rockshow,ANiMAL-Rockshow
+valid,Actions - One Minute Smile,Actions-One_Minute_Smile
+valid,Alexander Ross - Goodbye Bolero,Alexander_Ross-Goodbye_Bolero
+valid,Clara Berry And Wooldog - Waltz For My Victims,Clara_Berry_And_Wooldog-Waltz_For_My_Victims
+valid,Fergessen - Nos Palpitants,Fergessen-Nos_Palpitants
+valid,James May - On The Line,James_May-On_The_Line
+valid,Johnny Lokke - Promises & Lies,Johnny_Lokke-Promises_and_Lies
+valid,Leaf - Summerghost,Leaf-Summerghost
+valid,Meaxic - Take A Step,Meaxic-Take_A_Step
+valid,Patrick Talbot - A Reason To Leave,Patrick_Talbot-A_Reason_To_Leave
+valid,Skelpolu - Human Mistakes,Skelpolu-Human_Mistakes
+valid,Traffic Experiment - Sirens,Traffic_Experiment-Sirens
+valid,Triviul - Angelsaint,Triviul-Angelsaint
+valid,Young Griffo - Pennies,Young_Griffo-Pennies
+test,AM Contra - Heart Peripheral,AM_Contra-Heart_Peripheral
+test,Al James - Schoolboy Facination,Al_James-Schoolboy_Facination
+test,Angels In Amplifiers - I'm Alright,Angels_In_Amplifiers-Im_Alright
+test,Arise - Run Run Run,Arise-Run_Run_Run
+test,BKS - Bulldozer,BKS-Bulldozer
+test,BKS - Too Much,BKS-Too_Much
+test,Ben Carrigan - We'll Talk About It All Tonight,Ben_Carrigan-Well_Talk_About_It_All_Tonight
+test,Bobby Nobody - Stitch Up,Bobby_Nobody-Stitch_Up
+test,Buitraker - Revo X,Buitraker-Revo_X
+test,Carlos Gonzalez - A Place For Us,Carlos_Gonzalez-A_Place_For_Us
+test,Cristina Vane - So Easy,Cristina_Vane-So_Easy
+test,Detsky Sad - Walkie Talkie,Detsky_Sad-Walkie_Talkie
+test,Enda Reilly - Cur An Long Ag Seol,Enda_Reilly-Cur_An_Long_Ag_Seol
+test,Forkupines - Semantics,Forkupines-Semantics
+test,Georgia Wonder - Siren,Georgia_Wonder-Siren
+test,Girls Under Glass - We Feel Alright,Girls_Under_Glass-We_Feel_Alright
+test,Hollow Ground - Ill Fate,Hollow_Ground-Ill_Fate
+test,James Elder & Mark M Thompson - The English Actor,James_Elder_and_Mark_M_Thompson-The_English_Actor
+test,Juliet's Rescue - Heartbeats,Juliets_Rescue-Heartbeats
+test,Little Chicago's Finest - My Own,Little_Chicagos_Finest-My_Own
+test,Louis Cressy Band - Good Time,Louis_Cressy_Band-Good_Time
+test,Lyndsey Ollard - Catching Up,Lyndsey_Ollard-Catching_Up
+test,M.E.R.C. Music - Knockout,MERC_Music-Knockout
+test,Moosmusic - Big Dummy Shake,Moosmusic-Big_Dummy_Shake
+test,Motor Tapes - Shore,Motor_Tapes-Shore
+test,Mu - Too Bright,Mu-Too_Bright
+test,Nerve 9 - Pray For The Rain,Nerve_9-Pray_For_The_Rain
+test,PR - Happy Daze,PR-Happy_Daze
+test,PR - Oh No,PR-Oh_No
+test,Punkdisco - Oral Hygiene,Punkdisco-Oral_Hygiene
+test,Raft Monk - Tiring,Raft_Monk-Tiring
+test,Sambasevam Shanmugam - Kaathaadi,Sambasevam_Shanmugam-Kaathaadi
+test,Secretariat - Borderline,Secretariat-Borderline
+test,Secretariat - Over The Top,Secretariat-Over_The_Top
+test,Side Effects Project - Sing With Me,Side_Effects_Project-Sing_With_Me
+test,Signe Jakobsen - What Have You Done To Me,Signe_Jakobsen-What_Have_You_Done_To_Me
+test,Skelpolu - Resurrection,Skelpolu-Resurrection
+test,Speak Softly - Broken Man,Speak_Softly-Broken_Man
+test,Speak Softly - Like Horses,Speak_Softly-Like_Horses
+test,The Doppler Shift - Atrophy,The_Doppler_Shift-Atrophy
+test,The Easton Ellises - Falcon 69,The_Easton_Ellises-Falcon_69
+test,The Easton Ellises (Baumi) - SDRNR,The_Easton_Ellises_Baumi-SDRNR
+test,The Long Wait - Dark Horses,The_Long_Wait-Dark_Horses
+test,The Mountaineering Club - Mallory,The_Mountaineering_Club-Mallory
+test,The Sunshine Garcia Band - For I Am The Moon,The_Sunshine_Garcia_Band-For_I_Am_The_Moon
+test,Timboz - Pony,Timboz-Pony
+test,Tom McKenzie - Directions,Tom_McKenzie-Directions
+test,Triviul feat. The Fiend - Widow,Triviul_feat_The_Fiend-Widow
+test,We Fell From The Sky - Not You,We_Fell_From_The_Sky-Not_You
+test,Zeno - Signs,Zeno-Signs
