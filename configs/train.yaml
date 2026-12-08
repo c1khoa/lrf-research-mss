@@ -1,0 +1,48 @@
+# Training recipe, identical for every model of group A (docs/00 section 2). Rules: docs/02.
+# Loaded together with musdb.yaml and configs/<model>.yaml by src/train.py; any key can be changed per run with
+#   python src/train.py --model lrf --name x --set train.steps=2000 --set optim.lr=5e-4
+
+run:
+  out: runs                             # every run writes to runs/<name>/ (docs/03)
+  device: auto                          # auto = cuda if available, else cpu; or cuda / cpu / mps
+  seed: 0                               # torch / numpy / random, and the RemixDataset seed; runs use 0, 1, 2
+
+dataloader:
+  targets: [vocals, drums, bass, other] # what the model separates, in output order (4-source MSS);
+                                        # any group of musdb.yaml works, e.g. [vocals, accompaniment]
+  num_workers: 4                        # 0 = load in the main process (debugging)
+  persistent_workers: true              # keep workers alive between epochs (needs num_workers > 0)
+  prefetch_factor: 2                    # batches prepared ahead per worker
+
+train:
+  steps: 20000                          # total optimizer steps (docs/00: the old runs used 20k; to be confirmed)
+  epoch_steps: 1000                     # steps per epoch = validation and checkpoint interval
+  batch_size: 8
+  grad_clip: 5.0                        # max global grad norm; batches with a non-finite norm are skipped
+  nonfinite_dumps: 3                    # save the first N skipped batches to runs/<name>/nonfinite_<k>.pt
+
+optim:
+  lr: 1.0e-3                            # Adam
+  betas: [0.9, 0.999]                   # torch default
+  eps: 1.0e-8                           # torch default
+  weight_decay: 0.0
+  lr_floor: 0.1                         # cosine decay from lr to lr_floor * lr over train.steps (same for every run)
+
+loss:                                   # L1 on the waveform + sum over resolutions of L1 on STFT magnitudes
+  wave_l1: 1.0                          # weight of the waveform term
+  stft_l1: 1.0                          # weight of each STFT term
+  stft_n_fft: [256, 512, 1024]          # resolutions (16, 32, 64 ms at 16 kHz)
+  stft_hop_div: 4                       # hop = n_fft / stft_hop_div
+
+eval:                                   # validation during training (final numbers: src/evaluate.py)
+  split: valid
+  limit: null                           # only the first N tracks (quick debugging); null = all 14
+  chunk_seconds: 10                     # shortcut: chunks run in parallel with fresh state; null = one stateful pass per track
+  chunk_batch: 16                       # chunks per forward pass
+  select: vocals                        # keep best.pt by the SDR of this target
+  sdr_eps: 1.0e-9                       # SDR = 10 log10(|s|^2 / (|s - y|^2 + eps) + eps); also used by evaluate.py
+
+log:
+  every: 50                             # steps between rows of train.csv (averages over those steps)
+  bar_width: 24                         # tqdm bar width in characters
+  width: 80                             # width of separator lines and of the validation bar

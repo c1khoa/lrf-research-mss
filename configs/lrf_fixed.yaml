@@ -1,0 +1,7 @@
+# A3 "LRF fixed" (docs/00 section 2): identical to configs/lrf.yaml (A4) except that the time constants stay at
+# their physical init (gammatone bandwidth 1.019 ERB). Same parameter count: the tau head exists but is unused.
+
+inherit: lrf
+
+model:
+  liquid: false

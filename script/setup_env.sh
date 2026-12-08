@@ -107,7 +107,7 @@ import torch, torchaudio, numpy, soundfile, museval
 print(f"torch {torch.__version__} | torchaudio {torchaudio.__version__} | numpy {numpy.__version__}")
 print("CUDA:", torch.cuda.get_device_name(0) if torch.cuda.is_available() else "not available")
 EOF
-  echo ">> ready. Next: python src/data/prepare_musdb.py"
+  echo ">> ready. Check the data loader: python -m pytest tests -q   (needs data/musdb18hq)"
 }
 
 # zsh: path of the sourced file must be read at top level, outside the function

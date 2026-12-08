@@ -1,14 +1,11 @@
 # ---------------------------------------------------------------------------
-# Data: MUSDB18-HQ is academic-use only and must not be redistributed (~29 GB raw, ~10 GB prepared).
-# Keep only the small text files needed to reproduce the split and preprocessing.
+# Data: MUSDB18-HQ is academic-use only and must not be redistributed (~29 GB).
+# Keep only the small text files that document it (preprocessing runs on the fly in src/data/dataset.py).
 # ---------------------------------------------------------------------------
 data/**
 !data/**/
 !data/musdb18hq/README.md
 !data/musdb18hq/track_names.csv
-!data/musdb16k/splits/*.txt
-!data/musdb16k/manifest.csv
-!data/musdb16k/meta.json
 
 # Datasets used only for evaluation (MoisesDB, MUSDB18-XL), if placed elsewhere
 moisesdb/
@@ -94,6 +91,9 @@ profile*.prof
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Local helper scripts (commit + push), never pushed
+push/
 
 # Secrets and local overrides
 .env

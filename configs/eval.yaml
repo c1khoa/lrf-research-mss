@@ -1,0 +1,18 @@
+# Final evaluation (src/evaluate.py), docs/00 section 1.3. Rules: docs/02.
+
+evaluate:
+  split: test                           # never used for training or checkpoint selection
+  targets: [vocals, drums, bass, other] # must match dataloader.targets of the evaluated runs
+  out: results                          # results/<tag>/: per-track csv, summary csv
+  limit: null                           # only the first N tracks (quick check); null = all
+  bss_window: 1.0                       # BSSEval v4 window, seconds (SiSEC18)
+  bss_hop: 1.0                          # BSSEval v4 hop, seconds (SiSEC18)
+  checkpoint: best.pt                   # which checkpoint of a run directory to evaluate
+
+pretrained:                             # external references (group C); need the `baselines` poetry group
+  umxhq:
+    niter: 0                            # Wiener EM gives NaN on 16k-upsampled input (empty bins > 8 kHz)
+    rate: 44100                         # native rate; input is upsampled to it and back
+  htdemucs:
+    split: true                         # demucs apply_model: process in segments
+    overlap: 0.25                       # demucs CLI default

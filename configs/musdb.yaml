@@ -1,17 +1,17 @@
 # MUSDB18-HQ: data layout, standard split, preprocessing and loader defaults.
-# Used by src/data/prepare_musdb.py and src/data/dataset.py. Paths are relative to the project root.
+# Used by src/data/dataset.py (every model reads data through it). Paths are relative to the project root.
 
 dataset:
   name: musdb18hq
   root: data/musdb18hq                  # extracted MUSDB18-HQ, has train/, val/ and test/
-  stems: [vocals, drums, bass, other]   # labels; also the row order of every .npy (4, T)
+  stems: [vocals, drums, bass, other]   # stem files <track>/<stem>.wav; also the row order of the (n_stems, T) tensors
   # what a model can predict; each target set must cover every stem exactly once (targets sum to the mixture)
   groups:
     vocals: [vocals]
     drums: [drums]
     bass: [bass]
     other: [other]
-    accompaniment: [drums, bass, other]
+    accompaniment: [drums, bass, other] # optional 2-source setting; the default everywhere is the 4 stems
 
 # standard split (SiSEC18, Open-Unmix, Demucs, BSRNN): 86 train + 14 valid (from MUSDB train/), 50 test.
 # On disk the 14 valid tracks live in data/musdb18hq/val/ (moved out of train/ on 2026-12-08);
@@ -19,7 +19,7 @@ dataset:
 # Track folders use safe names (src/data/rename_tracks.py: 'A - B & C' -> 'A-B_and_C'); the list below keeps
 # the official names and is converted with splits.safe_name().
 splits:
-  names: [train, valid, test]           # split names used in outputs (npy/valid, wav/valid, splits/valid.txt)
+  names: [train, valid, test]           # split names used in code (RemixDataset(split=...), TrackDataset(split=...))
   folders: {train: train, valid: val, test: test}   # split -> folder under dataset.root
   expected: {train: 86, valid: 14, test: 50}
   # official list: musdb/configs/mus.yaml `validation_tracks` (= torchaudio.datasets.musdb_hq._VALIDATION_SET)
@@ -40,18 +40,30 @@ splits:
     - Meaxic - Take A Step
     - Traffic Experiment - Sirens
 
-prepare:
-  out: data/musdb16k
-  sample_rate: 16000                    # stereo -> mono (mean of L/R), then resample
-  formats: [npy, wav]
-  # mixture = resampled original; any other name must be a stem or a group above
-  wav_stems: [mixture, vocals, drums, bass, other, accompaniment]
-  wav_subtype: PCM_16                   # PCM_16 (~7 GB) or FLOAT (~14 GB, bit-exact)
-  workers: null                         # null = half the CPU cores
-
 loader:
-  sample_rate: 16000
+  sample_rate: 16000                    # every model: stereo 44.1 kHz -> mono (mean of L/R) -> 16 kHz, on the fly
   default_targets: [vocals, drums, bass, other]
   seg: 1.0                              # seconds per training excerpt
-  gain: [0.25, 1.25]                    # random gain per stem
+  length: 8000                          # training items per epoch (1000 steps at batch 8)
+  seed: 0                               # base seed of RemixDataset; runs use 0, 1, 2
+  worker_threads: 1                     # torch threads per DataLoader worker (worker_init)
+  resample:                             # torchaudio.functional.resample, 44.1 kHz -> sample_rate
+    lowpass_filter_width: 6             # torchaudio default
+    rolloff: 0.99                       # torchaudio default
+
+# training-time augmentation (src/data/augment.py), RemixDataset only; valid/test are never augmented.
+# Main table = remix + gain (docs/00 section 1.2); the rest are off (p = 0) and meant for ablations or
+# for reproducing other recipes. Override per run: RemixDataset(..., augment={"flip": 0.5}).
+augment:
   remix: true                           # each stem from its own random track and offset
+  gain: [0.25, 1.25]                    # random gain per stem; null = off
+  downmix: 0.0                          # p: mono = w*L + (1-w)*R, w ~ U(0,1), instead of the mean
+  flip: 0.0                             # p: polarity inversion per stem
+  speed:
+    p: 0.0                              # p per stem (shared by all stems when remix is off)
+    range: [0.94, 1.06]                 # speed factor, pitch and tempo together (about +-1 semitone)
+    snap_hz: 100                        # target rate rounded to this, keeps the resampling kernel small
+    pad: 64                             # samples of context per side for the speed resampler (kernel < 20)
+  dropout:
+    p: 0.0                              # p per listed stem: silence it
+    stems: [vocals, drums, bass, other]

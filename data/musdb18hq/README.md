@@ -90,12 +90,11 @@ Project không sửa các bài này, để giữ so sánh được với các ng
 
 ## 6. Cách project dùng dữ liệu
 
-Không đọc trực tiếp thư mục này khi train. Script `src/data/prepare_musdb.py` chuyển dữ liệu sang `data/musdb16k/`:
+Không có bước tiền xử lý offline. Mọi model đọc thẳng thư mục này qua `src/data/dataset.py`. Mỗi lần lấy mẫu, module đọc đúng đoạn wav cần dùng, chuyển stereo sang mono (trung bình hai kênh), resample về **16 kHz** và áp augmentation nếu đang train.
 
-- Stereo → mono (trung bình hai kênh trái/phải), rồi resample về **16 kHz**.
-- `npy/{train,valid,test}/<bài>.npy`: float16, shape (4, T), các hàng theo thứ tự `[vocals, drums, bass, other]`. Trainer của LRF dùng bản này.
-- `wav/{train,valid,test}/<bài>/*.wav`: 16 kHz mono, có thêm `accompaniment = drums + bass + other`. Dùng cho UMX và Conv-TasNet.
-- `splits/*.txt`, `manifest.csv`, `meta.json`: danh sách bài, thời lượng, peak và cấu hình đã dùng.
+- `RemixDataset`: các đoạn train ngẫu nhiên, mặc định có remix và gain cho từng stem. Các augmentation khác cấu hình ở mục `augment` của `configs/musdb.yaml`.
+- `TrackDataset`: nguyên bài cho valid và test, không có augmentation.
+- Mặc định đầu ra là 4 nguồn theo thứ tự `[vocals, drums, bass, other]`. Có thể gộp thành `[vocals, accompaniment]` nếu cần.
 
 Chi tiết ở `docs/01_data-pipeline.md`.
 

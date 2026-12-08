@@ -1,163 +1,142 @@
 # 01 · Luồng dữ liệu: từ MUSDB18-HQ đến batch train
 
-> Code: `src/data/` · Config: `configs/musdb.yaml` · Cập nhật: 07/12/2026
+> Code: `src/data/` · Config: `configs/musdb.yaml` · Test: `tests/test_dataset.py` · Cập nhật: 08/12/2026
 
 ## Tổng quan
 
+**Không có bước tiền xử lý offline, không lưu npy.** Mọi model (LRF, các baseline nhóm A, Conv-TasNet, UMX) đọc dữ liệu qua cùng một module. Mỗi lần lấy mẫu, module đọc đúng đoạn wav cần dùng và xử lý ngay lúc đó.
+
 ```
-data/musdb18hq/                    (gốc: 44.1 kHz stereo, 150 bài, 5 file wav/bài)
+data/musdb18hq/{train,val,test}/<bài>/{mixture,vocals,drums,bass,other}.wav     (44.1 kHz stereo, PCM16)
         │
-        │  ① src/data/prepare_musdb.py    (chạy MỘT lần, offline)
-        │     chia split → mono → 16 kHz → lưu
+        │  src/data/dataset.py   (mỗi lần __getitem__)
+        │    splits.py   : bài nào thuộc split nào
+        │    đọc đúng đoạn cần dùng (soundfile, start/stop)
+        │    stereo → mono → resample 16 kHz  (torchaudio.functional.resample)
+        │    augment.py  : remix, gain, ... (chỉ khi train)
         ▼
-data/musdb16k/
-  ├── npy/{train,valid,test}/<bài>.npy     float16 (4, T)  [vocals, drums, bass, other]
-  ├── wav/{train,valid,test}/<bài>/*.wav   16 kHz mono, cho UMX / Conv-TasNet
-  ├── splits/*.txt · manifest.csv · meta.json
-        │
-        │  ② src/data/dataset.py          (chạy mỗi lần train/eval, online)
-        │     RemixDataset (train) · TrackDataset (valid/test)
-        ▼
-targets (B, S, L)  ──sum(1)──►  mixture (B, L)  ──► model ──► ước lượng (B, S, L)  ──► loss với targets
+targets (S, L)  ──sum──►  mixture  ──► model ──► ước lượng (S, L) ──► loss với targets
 ```
 
-Mọi thiết lập đều nằm trong `configs/musdb.yaml`. Code không chứa hằng số nào.
+| Phần config | Nội dung |
+|---|---|
+| `dataset` | đường dẫn gốc, `stems`, `groups` (ví dụ accompaniment = drums + bass + other) |
+| `splits` | ánh xạ split → thư mục, số bài mỗi split, danh sách 14 bài valid chính thức |
+| `loader` | sample rate (16 kHz), target mặc định, độ dài đoạn train, `length` và `seed` mặc định, số luồng mỗi worker, tham số resample |
+| `augment` | các augmentation khi train và xác suất của từng cái |
 
-| Phần config | Dùng ở bước | Nội dung |
-|---|---|---|
-| `dataset` | ① ② | đường dẫn gốc, `stems`, `groups` |
-| `splits` | ① | số bài mỗi split, ánh xạ split → thư mục, danh sách 14 bài valid |
-| `prepare` | ① | sample rate, định dạng xuất, các stem xuất ra wav |
-| `loader` | ② | target mặc định, độ dài đoạn, gain, remix |
-
-`src/utils/config.py` đọc file yaml. Đường dẫn trong config được hiểu tương đối với **thư mục gốc dự án**, nên chạy script từ thư mục nào cũng được.
+`src/utils/config.py` là nơi duy nhất đọc yaml. Code không chứa tham số hay giá trị mặc định nào, xem [`02_config-rules.md`](02_config-rules.md). Đường dẫn trong config tính từ **thư mục gốc dự án**, nên chạy từ thư mục nào cũng được.
 
 ---
 
-## ① Tiền xử lý: `prepare_musdb.py`
-
-```bash
-python src/data/prepare_musdb.py                  # toàn bộ theo configs/musdb.yaml
-python src/data/prepare_musdb.py --limit 2 --out /tmp/smoke   # chạy thử
-```
-Mất khoảng 5 phút cho 150 bài. Ổ đĩa cần khoảng 4.6 GB cho npy và 7 GB cho wav. Nếu bị ngắt giữa chừng, chạy lại lệnh là được, bài nào đã xong sẽ được bỏ qua.
-
-### 1a. Chia split (`splits.py`)
-Theo đúng cách chia mà SiSEC18, Open-Unmix, Demucs, BSRNN dùng. Từ 08/12/2026, 14 bài valid được tách sẵn ra thư mục `val/`:
+## 1. Chia split (`splits.py`)
 
 ```
 musdb18hq/train/ (86 bài) ──► train
 musdb18hq/val/   (14 bài) ──► valid   (đúng splits.valid_tracks)
 musdb18hq/test/  (50 bài) ──► test
 ```
-- Danh sách 14 bài valid là danh sách chính thức của gói `musdb` (`validation_tracks` trong [`mus.yaml`](https://github.com/sigsep/sigsep-mus-db/blob/master/musdb/configs/mus.yaml)), trùng với `torchaudio.datasets.musdb_hq`.
-- Ánh xạ split → thư mục nằm ở `splits.folders`. Tên split trong output vẫn là `valid`.
-- Tên thư mục bài đã được đổi sang dạng an toàn bằng `src/data/rename_tracks.py` (chỉ `[A-Za-z0-9_-]`, ví dụ `Johnny_Lokke-Promises_and_Lies`). Bảng đối chiếu nằm ở `data/musdb18hq/track_names.csv`. Config vẫn giữ tên chính thức, code tự đổi bằng `safe_name()`. Nếu còn tên chưa đổi, `list_tracks()` báo lỗi.
-- Script đếm số bài và cảnh báo nếu không đúng 86/14/50. Nếu `val/` không khớp đúng `valid_tracks`, hoặc một bài nằm ở hai thư mục, script báo lỗi và dừng.
+- Danh sách 14 bài valid là danh sách chính thức của gói `musdb` (`validation_tracks` trong [`mus.yaml`](https://github.com/sigsep/sigsep-mus-db/blob/master/musdb/configs/mus.yaml)), trùng với `torchaudio.datasets.musdb_hq`. SiSEC18, Open-Unmix và Demucs đều dùng danh sách này.
+- Tên thư mục bài đã được đổi sang dạng an toàn bằng `src/data/rename_tracks.py` (chỉ gồm `[A-Za-z0-9_-]`, ví dụ `Johnny_Lokke-Promises_and_Lies`). Bảng đối chiếu nằm ở `data/musdb18hq/track_names.csv`. Config vẫn giữ tên chính thức, code tự đổi bằng `safe_name()`.
+- `list_tracks()` báo lỗi khi: thiếu thư mục, còn tên bài chưa đổi, một bài nằm ở hai thư mục, hoặc `val/` không khớp đúng `valid_tracks`.
 - **Tập test không bao giờ được dùng để train hay chọn checkpoint.**
 
-### 1b. Xử lý từng bài
-Mỗi bài được giao cho một tiến trình riêng (`ProcessPoolExecutor`):
+Tải lại dataset thì làm theo thứ tự: giải nén → chuyển 14 bài valid sang `val/` → `python src/data/rename_tracks.py`.
 
-```
-mixture.wav, vocals.wav, drums.wav, bass.wav, other.wav      (44.1 kHz, 2 kênh, PCM16)
-    │ soundfile đọc → float32
-    │ mono  = trung bình kênh trái và phải
-    │ resample 44.1k → 16k   (torchaudio.functional.resample, sinc có cửa sổ, tham số mặc định)
-    ▼
-    │ tính các nhóm trong `dataset.groups`, ví dụ accompaniment = drums + bass + other
-    ▼
-lưu npy  : stack 4 stem theo thứ tự `dataset.stems` → float16 (4, T)
-lưu wav  : mỗi tên trong `prepare.wav_stems` → <bài>/<tên>.wav (PCM_16)
-```
+## 2. Đọc và resample ngay khi load
 
-Tại sao **không lưu mixture vào npy**: trong MUSDB18-HQ, mixture bằng tổng 4 stem. Tôi đã đo: sai lệch khoảng −70 dB, chỉ vài LSB. Vì vậy trong lúc train, mixture được tính lại bằng `targets.sum()`. Như vậy luôn có **mixture = tổng các target một cách chính xác**, kể cả sau khi remix và nhân gain. Riêng `mixture.wav` thì lưu bản gốc (đã resample) để các tool ngoài dùng.
+- **Mono**: trung bình kênh trái và phải.
+- **16 kHz**: `torchaudio.functional.resample` (sinc có cửa sổ). Tham số nằm ở `loader.resample` và giữ đúng giá trị mặc định của torchaudio. Tỉ lệ 44100 → 16000 rút gọn thành 441 → 160.
+- **Chỉ đọc đúng đoạn cần dùng, mà kết quả vẫn giống hệt resample cả bài.** Bộ resample biến mỗi khối 441 mẫu đầu vào thành 160 mẫu đầu ra. `_Resampler.window()` luôn đọc bắt đầu từ ranh giới một khối, và đọc thêm 2 khối mỗi bên để bộ lọc có đủ ngữ cảnh. Phần vượt ra ngoài đầu hoặc cuối bài được đệm 0, giống cách torchaudio làm khi resample cả bài. Test xác nhận sai khác **bằng 0** ở đầu, giữa và cuối bài.
+- **Mixture = tổng các target**, không đọc `mixture.wav`. Trong MUSDB18-HQ, mixture gốc bằng tổng 4 stem (sai lệch khoảng −70 dB). Tính lại bằng tổng giúp mixture luôn khớp chính xác với target, kể cả sau khi đã augmentation.
 
-### 1c. Đầu ra
-| File | Nội dung | Ai dùng |
-|---|---|---|
-| `npy/<split>/<bài>.npy` | float16, shape (4, T), hàng theo `dataset.stems` | `dataset.py`: LRF và các baseline nhỏ |
-| `wav/<split>/<bài>/{mixture,vocals,drums,bass,other,accompaniment}.wav` | 16 kHz mono | UMX, Conv-TasNet (trainer riêng), phân tích τ theo tiếng trống |
-| `splits/{train,valid,test}.txt` | tên bài, mỗi dòng một bài | trích dẫn trong bài báo |
-| `manifest.csv` | split, tên bài, số mẫu, số giây, peak | kiểm tra nhanh |
-| `meta.json` | **toàn bộ config đã dùng**, phiên bản torchaudio, số bài, số giờ | tái lập kết quả |
-
-Lý do dùng npy float16: đọc được bằng `mmap` mà không phải nạp cả file vào RAM, và chỉ tốn một nửa dung lượng so với float32. Sai số của float16 vào khoảng 1e-4, nhỏ hơn nhiều so với mức chất lượng tách nguồn đang đo.
-
----
-
-## ② Nạp dữ liệu: `dataset.py`
-
-### Chọn target
-`targets` quyết định model phải tách ra những gì. Nó được ghép từ `dataset.groups` trong config:
+## 3. Chọn target
 
 | `targets` | Shape mỗi mẫu | Bài toán |
 |---|---|---|
-| `[vocals, drums, bass, other]` (mặc định, `loader.default_targets`) | (4, L) | Tách 4 nguồn |
-| `[vocals, accompaniment]` | (2, L) | Tách giọng hát và nhạc nền (setting chính của proposal) |
+| `[vocals, drums, bass, other]` (**mặc định** ở mọi nơi: `loader.default_targets`, `dataloader.targets`, `evaluate.targets`) | (4, L) | Tách 4 nguồn |
+| `[vocals, accompaniment]` | (2, L) | Tách giọng hát và nhạc nền (setting 2 nguồn, không còn là mặc định) |
 
-Ràng buộc: bộ target phải **bao đủ mọi stem và mỗi stem đúng một lần**, để tổng các target luôn bằng mixture. Ví dụ `[vocals, drums]` sẽ báo lỗi ngay khi khởi tạo dataset. Muốn thêm nhóm mới, ví dụ `rhythm: [drums, bass]`, chỉ cần sửa yaml.
+Bộ target phải **bao đủ mọi stem và mỗi stem đúng một lần**, để tổng các target luôn bằng mixture. Nếu không, chương trình báo lỗi ngay khi khởi tạo.
 
-### `RemixDataset`: dùng cho train
-Mỗi lần gọi `__getitem__(idx)`:
+## 4. `RemixDataset`: train
 
 ```
-rng = default_rng([seed, epoch, idx])        ← mẫu được xác định hoàn toàn bởi 3 số này
-for mỗi stem s trong (vocals, drums, bass, other):
-    nếu remix:  chọn ngẫu nhiên 1 bài và 1 vị trí bắt đầu RIÊNG cho stem s
-    ngược lại:  dùng chung 1 bài và 1 vị trí cho cả 4 stem (đoạn nhạc thật)
-    cắt đoạn dài L mẫu, chuyển sang float32, nhân gain ~ U(0.25, 1.25)
-gộp các stem thành targets   (ví dụ accompaniment = drums + bass + other)
-return targets  (S, L)
+rng = default_rng([seed, epoch, idx])          ← mẫu được xác định hoàn toàn bởi 3 số này
+for mỗi stem:
+    rút tham số augmentation (augment.py)
+    remix bật: chọn 1 bài và 1 vị trí RIÊNG cho stem này;  tắt: dùng chung cho cả 4 stem (đoạn nhạc thật)
+    đọc đoạn → mono (hoặc downmix ngẫu nhiên) → 16 kHz → đổi tốc độ → gain / đảo dấu / tắt stem
+gộp stem thành target → (S, L)
 ```
 
-- **Remix** là augmentation chuẩn của Open-Unmix và Demucs. Từ 86 bài có thể tạo ra gần như vô hạn tổ hợp, và model không học thuộc được mối tương quan giữa các stem trong cùng một bài.
-- **Gain riêng cho từng stem** làm tỉ lệ giữa các nguồn đa dạng hơn.
-- `L = seg × sample_rate`, làm tròn xuống thành bội số của `multiple`. Với LRF, truyền `multiple=hop` (128) để độ dài đoạn luôn là số nguyên lần khối 8 ms.
-- `length` là số mẫu trong một "epoch". Vì mẫu được sinh ngẫu nhiên nên con số này tùy chọn. Ví dụ với 20k bước × batch 8 thì `length=160000`.
-- **Tính tái lập**: cùng `(seed, epoch, idx)` thì ra đúng cùng một mẫu, không phụ thuộc số worker của DataLoader. Gọi `set_epoch(e)` ở đầu mỗi epoch để có tổ hợp mới. Muốn chạy nhiều seed thì đổi `seed=0, 1, 2`.
-- File npy được mở bằng `mmap_mode="r"`: mỗi lần chỉ đọc đúng đoạn cần cắt, nên RAM gần như không tăng.
+### Augmentation (`augment.py`, mục `augment` trong config)
 
-### `TrackDataset`: dùng cho valid và test
-Trả về **nguyên bài**: `(targets (S, T), tên_bài)`, không cắt đoạn, không augmentation. Cách đánh giá:
-- Chạy model **streaming có trạng thái trên toàn bài**.
-- Tính cSDR/SIR/SAR theo BSSEval v4 với cửa sổ 1 s, và tính uSDR.
+| Tên | Làm gì | Mặc định | Nguồn |
+|---|---|---|---|
+| `remix` | Mỗi stem lấy từ một bài và vị trí ngẫu nhiên riêng | **bật** | Open-Unmix, Demucs |
+| `gain` | Gain ngẫu nhiên cho từng stem, U(lo, hi) | **[0.25, 1.25]** | Open-Unmix, Demucs |
+| `downmix` | Mono = w·L + (1−w)·R với w ~ U(0,1), thay cho trung bình. Đây là bản mono của đảo kênh | p = 0 | Open-Unmix, Demucs (đảo kênh) |
+| `flip` | Đảo dấu tín hiệu của stem (x → −x) | p = 0 | Demucs |
+| `speed` | Đổi tốc độ bằng resample, cao độ và nhịp đổi cùng nhau như băng từ, trong khoảng [0.94, 1.06]. Tần số đích làm tròn theo `snap_hz`; `pad` là số mẫu ngữ cảnh mỗi bên | p = 0 | Demucs (repitch) |
+| `dropout` | Tắt hẳn một stem, để model gặp cả mixture không có vocals, không có trống, … | p = 0 | |
+
+- **Mặc định chỉ bật remix và gain**, đúng protocol của bảng chính (`docs/00`, mục 1.2). Các augmentation còn lại dùng cho ablation hoặc để chạy lại công thức gốc của model khác.
+- Đổi cho từng run mà không sửa yaml: `RemixDataset(..., augment={"flip": 0.5, "speed": {"p": 0.3}})`. Dict này được gộp sâu với yaml, nên các key không ghi vẫn giữ giá trị trong yaml.
+- Khi tắt remix, các stem phải thẳng hàng với nhau, nên dùng chung tốc độ và trọng số downmix.
+- Mỗi stem luôn rút cùng các số ngẫu nhiên theo cùng thứ tự. Nhờ vậy, bật hoặc tắt một augmentation không làm thay đổi các lựa chọn ngẫu nhiên khác.
+- `RemixDataset(...).aug.describe()` cho biết những augmentation đang bật. Nên ghi dòng này vào log của mỗi run.
+
+### Tham số
+- `seg` (mặc định `loader.seg` = 1 s), `multiple`: `L = seg × 16000`, làm tròn xuống thành bội số của `multiple`. Với LRF, truyền `multiple=hop` (128).
+- `length` (mặc định `loader.length` = 8000, tức 1000 bước × batch 8): số mẫu trong một epoch.
+- `seed` (mặc định `loader.seed` = 0): dùng 0, 1, 2 cho 3 seed.
+- **Tái lập**: cùng `(seed, epoch, idx)` thì ra đúng cùng một mẫu, dù chạy bao nhiêu worker. Gọi `set_epoch(e)` **trước** vòng lặp của mỗi epoch. Số epoch nằm trong bộ nhớ dùng chung, nên vẫn đến được các worker giữ lại bằng `persistent_workers=True`.
+
+## 5. `TrackDataset`: valid và test
+
+Trả về **nguyên bài**: `(targets (S, T), tên_bài)`, không cắt đoạn, không augmentation. Đọc một bài mất khoảng 1 s, nên đặt `cache=True` cho valid để giữ sẵn trong RAM (14 bài, khoảng 260 MB) và dùng với `num_workers=0`. Cách đánh giá: chạy model streaming có trạng thái trên toàn bài, tính cSDR/SIR/SAR theo BSSEval v4 (cửa sổ 1 s) và uSDR.
 
 ---
 
-## Ví dụ ghép vào vòng train
+## Ví dụ vòng train
 
 ```python
-import sys; sys.path.insert(0, "src")
+import sys; sys.path.insert(0, "src")                 # chạy từ thư mục project/
 from torch.utils.data import DataLoader
-from data.dataset import RemixDataset, TrackDataset
+from data.dataset import RemixDataset, TrackDataset, worker_init
 
-T = ["vocals", "accompaniment"]
-train = RemixDataset("data/musdb16k/npy", "train", targets=T, length=8 * 20000, multiple=128, seed=0)
-valid = TrackDataset("data/musdb16k/npy", "valid", targets=T)
-loader = DataLoader(train, batch_size=8, num_workers=4, shuffle=False)  # tính ngẫu nhiên đã nằm trong dataset
+def main():
+    train = RemixDataset(split="train", multiple=128, seed=0)   # 4 nguồn; length, seg, augment: theo yaml
+    valid = TrackDataset(split="valid", cache=True)
+    print("augment:", train.aug.describe())
+    loader = DataLoader(train, batch_size=8, num_workers=4, worker_init_fn=worker_init,
+                        persistent_workers=True)       # shuffle=False: mỗi idx đã là một mẫu ngẫu nhiên
 
-for epoch in range(n_epochs):
-    train.set_epoch(epoch)
-    for targets in loader:                    # (B, S, L)
-        mixture = targets.sum(1)              # (B, L)
-        est = model(mixture)                  # (B, S, L)
-        loss = loss_fn(est, targets)
+    for epoch in range(20):                            # 20 × 1000 bước = 20k bước
+        train.set_epoch(epoch)
+        for targets in loader:                         # (B, S, L)
+            mixture = targets.sum(1)                   # (B, L)
+            ...
+        for targets, name in valid:                    # (S, T)
+            ...
+
+if __name__ == "__main__":                             # bắt buộc khi num_workers > 0 (macOS, Windows)
+    main()
 ```
 
-`shuffle=False` là đúng: mỗi `idx` đã là một mẫu ngẫu nhiên, nên xáo thứ tự không thêm gì mà chỉ làm khó việc tái lập.
+- `worker_init` đặt số luồng torch của mỗi worker theo `loader.worker_threads`. Phải dùng hàm có sẵn này, đừng dùng `lambda`, vì `lambda` không pickle được khi worker khởi tạo bằng `spawn`.
+- Đo trên Mac (i7-9750H): mỗi mẫu train mất khoảng 12–17 ms; batch 8 với 4 worker mất khoảng 50 ms, nhanh hơn nhiều so với một bước train trên GTX 1650.
 
----
+## Kiểm tra
 
-## Đã kiểm tra (chạy thử 1–2 bài mỗi split, 07/12/2026)
-- Đếm đủ **86 / 14 / 50** bài từ `data/musdb18hq`.
-- File npy có shape (4, T). Với `targets` 4 nguồn ra (4, 16000), với 2 nguồn ra (2, 16000).
-- Gọi `RemixDataset` hai lần với cùng `idx` cho kết quả **giống hệt**.
-- `mixture.wav` so với tổng 4 stem trong npy: sai lệch tối đa 3e-4 (do float16 và PCM16).
-- Bộ target không hợp lệ bị báo lỗi.
-- Chạy script từ thư mục khác (`/private/tmp`) vẫn ghi đúng chỗ.
+```bash
+python -m pytest tests -q        # cần data/musdb18hq; khoảng 6 s
+```
+Test kiểm tra: số bài mỗi split, shape, target không hợp lệ bị báo lỗi, augmentation mặc định đúng protocol, đoạn cắt giống hệt resample cả bài, tổng stem khi tắt augmentation khớp `mixture.wav`, tái lập theo seed và epoch, từng augmentation, và việc `set_epoch` đến được persistent worker.
 
 ## Lưu ý
-- `train.py` và `eval_compare.py` cũ (ở `proposal/Newpaper/lrf`) đọc npy có shape **(2, T)** nên **không tương thích** với dữ liệu mới. Khi chuyển sang `project/src`, cần cho chúng dùng `RemixDataset` và `TrackDataset`.
-- Các bước ① và ② **không** lọc đoạn im lặng (BSRNN có làm bước này). Nếu cần, nên thêm vào `RemixDataset` và ghi rõ trong bài.
-- Cần cài: `torch`, `torchaudio`, `soundfile`, `numpy`, `pyyaml`, `tqdm`.
+- `train.py` và `eval_compare.py` cũ (ở `proposal/Newpaper/lrf`) đọc npy nên **không còn dùng được**. Khi chuyển sang `project/src`, cần cho chúng dùng `RemixDataset` và `TrackDataset`.
+- UMX: không dùng `scripts/train.py` của openunmix với dữ liệu trên đĩa nữa. Cần một trainer hoặc adapter đọc từ `RemixDataset` (đặt `seg=6.0` theo công thức gốc).
+- Chưa lọc đoạn im lặng (BSRNN có làm bước này). Nếu cần, thêm vào `augment.py` và ghi rõ trong bài.
+- Mixture luôn được tính bằng tổng target. Điều này đúng với MUSDB18-HQ nhưng **sai với MUSDB18-XL** (mixture đã master, không bằng tổng stem). Khi thêm loader cho XL và MoisesDB phải đọc mixture từ file (`docs/00`, mục 1.4).

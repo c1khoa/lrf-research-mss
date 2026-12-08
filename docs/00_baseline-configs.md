@@ -1,6 +1,6 @@
 # Kế hoạch thực nghiệm LRF: model, cấu hình, lịch train
 
-> Cập nhật: 07/12/2026. Nguồn: proposal `LRF_proposal (3).pdf` và code hiện tại ở `proposal/Newpaper/lrf/`.
+> Cập nhật: 08/12/2026. Nguồn: proposal `LRF_proposal (3).pdf` và code model cũ ở `proposal/Newpaper/lrf/`. Phần dữ liệu đã chuyển sang `project/src/data/` (`docs/01`). Mọi tham số tuân theo `docs/02` (chỉ nằm trong `configs/*.yaml`).
 > Các thông số mang nhãn ⚠️ được lấy từ trí nhớ, chưa đối chiếu với repo gốc. Cần kiểm tra trước khi chạy.
 
 ---
@@ -33,17 +33,18 @@ Ngoài ra còn hai so sánh:
 | Split | Split chính thức của gói `musdb`: **86 train / 14 valid / 50 test**. 14 bài valid đã được tách sẵn ra `data/musdb18hq/val/`. Không dùng 84/16 theo thư mục. |
 | Kênh | Mono, lấy trung bình hai kênh trái/phải |
 | Tần số lấy mẫu | **16 kHz** (`torchaudio.functional.resample`) |
-| Nguồn | 2 nguồn: `vocals`, `accompaniment = mixture − vocals` |
-| Định dạng | `.npy` float16 có shape (2, T), cho trainer của LRF (`prep_musdb.py`)<br>`wav` 16k mono theo thư mục `{split}/{bài}/{mixture,vocals,accompaniment}.wav`, cho trainer của UMX và Conv-TasNet (**cần viết thêm**) |
+| Nguồn | **4 nguồn: `vocals`, `drums`, `bass`, `other`** (mặc định từ 08/12/2026; trước đó là 2 nguồn vocals / accompaniment). Bản 2 nguồn vẫn chạy được với `--set dataloader.targets=[vocals,accompaniment]`. Mixture = tổng các nguồn, tính lại khi load (MUSDB18-HQ có mixture gốc bằng tổng stem, sai lệch khoảng −70 dB) |
+| Định dạng | Không lưu dữ liệu trung gian. Mọi model đọc wav gốc qua `src/data/dataset.py`, chuyển mono và 16 kHz ngay khi load (`docs/01`). |
 
 ### 1.2 Augmentation khi train
-- Mỗi mẫu lấy một đoạn ngẫu nhiên.
-- **Random remix**: vocals và accompaniment lấy từ hai bài khác nhau.
-- **Random gain** 0.25–1.25 cho từng nguồn.
-- Không dùng đảo kênh (vì mono). Không dùng pitch/tempo shift ở bảng chính.
+Bảng chính dùng đúng cấu hình mặc định ở mục `augment` của `configs/musdb.yaml`:
+- **Random remix**: mỗi stem trong 4 stem (vocals, drums, bass, other) lấy từ một bài và một vị trí ngẫu nhiên riêng.
+- **Random gain** 0.25–1.25 cho từng stem.
+- Không dùng downmix ngẫu nhiên (bản mono của đảo kênh), đảo dấu, đổi tốc độ hay tắt stem. Các augmentation này đã có trong `src/data/augment.py` nhưng để p = 0, chỉ bật cho ablation hoặc khi chạy lại công thức gốc của model khác (nhóm B).
+- Mỗi run ghi `RemixDataset(...).aug.describe()` vào log.
 
 ### 1.3 Đánh giá
-- Script: `eval_compare.py`, mọi model nhận cùng một mixture 16k mono.
+- Script: `eval_compare.py` (cần chuyển sang đọc `TrackDataset`). Mọi model nhận cùng một mixture 16k mono.
 - Chạy **streaming có trạng thái trên toàn bài**, không reset state theo từng đoạn.
 - Metric:
   - **cSDR / SIR / SAR**: BSSEval v4, cửa sổ 1 s, median theo cửa sổ rồi median theo bài (kiểu SiSEC18).
@@ -57,26 +58,29 @@ Ngoài ra còn hai so sánh:
 ### 1.4 Robustness, test chéo (chỉ eval, không train)
 | Tập | Mục đích | Xử lý |
 |---|---|---|
-| **MoisesDB** (~240 bài) | Test chéo dataset | Downmix mono, 16 kHz, gộp các stem không phải vocals thành accompaniment |
-| **MUSDB18-XL** | Mixture bị master và nén mạnh như nhạc thương mại | Như trên |
+| **MoisesDB** (~240 bài) | Test chéo dataset | Downmix mono, 16 kHz, các stem khác vocals / drums / bass (guitar, piano, …) gộp vào `other` |
+| **MUSDB18-XL** | Mixture bị master và nén mạnh như nhạc thương mại | Như trên, nhưng **mixture phải đọc từ file**, không tính bằng tổng stem: sau khi master thì mixture không còn bằng tổng các stem. `TrackDataset` hiện tính mixture bằng tổng, nên cần thêm tùy chọn đọc `mixture.wav` |
+
+Cả hai tập đều chưa có loader. Cần thêm vào `src/data/` (đường dẫn và cấu hình đặt trong yaml riêng), xem mục 6.
 
 ---
 
 ## 2. Nhóm A: cùng ngân sách (~40k tham số, causal). Đây là BẢNG CHÍNH
 
-**Công thức train giống hệt nhau** cho mọi model trong nhóm (theo `train.py` hiện tại):
+**Công thức train giống hệt nhau** cho mọi model trong nhóm (theo `train.py` cũ). Khi chuyển trainer sang `project/src`, các giá trị dưới đây đặt trong `configs/train.yaml`:
 
 | Tham số | Giá trị |
 |---|---|
 | Số bước | **20 000**. Đây là số các run hiện có đã dùng (`train_tab.ps1`), trong khi default của `train.py` là 30 000. Cần chốt một con số; xem mục 6. |
 | Batch | 8 |
-| Độ dài đoạn | 1.0 s (16 000 mẫu) |
+| Độ dài đoạn | 1.0 s (16 000 mẫu), `loader.seg`. Với LRF làm tròn theo hop (`multiple=128`) |
+| Dữ liệu | `RemixDataset(split="train")`, 4 nguồn `[vocals, drums, bass, other]`, augmentation theo mục 1.2 |
 | Optimizer | Adam, lr 1e-3, cosine decay xuống 0.1× |
 | Grad clip | 5.0. Batch có gradient không hữu hạn thì bỏ qua. |
 | Loss | L1 dạng sóng + Σ L1 biên độ STFT, n_fft ∈ {256, 512, 1024}, hop = n/4 |
 | Bù độ trễ | Target được dịch đi `delay` mẫu |
 | Chọn checkpoint | Vocals SDR tốt nhất trên tập valid (14 bài), eval mỗi 1000 bước |
-| Seed | 3 seed (0, 1, 2) |
+| Seed | 3 seed (0, 1, 2), truyền vào cả `RemixDataset(seed=...)` lẫn `torch`/`numpy` của trainer |
 
 ### A1. STFT-ERB+GRU, kiểu RNNoise (cần viết mới)
 | Mục | Giá trị |
@@ -123,7 +127,7 @@ Ngoài ra còn hai so sánh:
 Giữ **công thức gốc** của từng model, chỉ đổi dữ liệu sang 16k mono, 2 nguồn. Train tới khi hội tụ (early stopping).
 
 ### B1. UMX-16k (Open-Unmix)
-Repo `openunmix`, chạy `scripts/train.py`.
+Lấy model từ repo `openunmix`, nhưng **dữ liệu đọc qua `RemixDataset` / `TrackDataset`** (cùng split, mono, 16 kHz với mọi model). Không dùng `scripts/train.py` với dữ liệu trên đĩa. Cần một trainer hoặc adapter nhỏ, dùng `seg=6.0` và `length = 64 × 86` mẫu mỗi epoch (tương đương `samples_per_track` = 64).
 
 | Tham số | Gốc (44.1k stereo) ⚠️ | Retrain 16k mono | Lý do |
 |---|---|---|---|
@@ -134,9 +138,9 @@ Repo `openunmix`, chạy `scripts/train.py`.
 | `nb_layers` | 3 | 3 | |
 | `seq_dur` | 6 s | 6 s | |
 | `samples_per_track` | 64 | 64 | |
-| Augmentation | gain + đảo kênh, `random_track_mix` | gain, `random_track_mix` | mono |
+| Augmentation | gain + đảo kênh, `random_track_mix` | `remix` + `gain` [0.25, 1.25]; có thể bật `downmix` thay cho đảo kênh | mono; augmentation lấy từ `augment.py` |
 | Optimizer | Adam lr 1e-3, wd 1e-5, lr-decay patience 80, gamma 0.3, early-stop patience 140 | giữ nguyên | |
-| Target | mỗi nguồn một model | `vocals`, accompaniment = residual | 2 nguồn |
+| Target | mỗi nguồn một model | 4 nguồn `vocals, drums, bass, other` | giống mọi model khác |
 | Suy luận | Wiener EM `niter=1` | `niter=1` | train ở 16k nên không còn lỗi NaN như khi upsample |
 
 Hai biến thể:
@@ -147,11 +151,11 @@ Hai biến thể:
 
 ### B2. Conv-TasNet causal, kích thước gốc
 - N=512, L=16, B=128, H=512, P=3, X=8, R=3, Sc=128, cLN (causal). Khoảng 5M tham số ⚠️.
-- Có thể dùng trainer của Asteroid hoặc trainer của LRF với đoạn dài hơn (4–6 s). Đã chọn trainer nào thì dùng thống nhất cho cả hai bản Conv-TasNet.
+- Dùng trainer của LRF với `RemixDataset(seg=4.0)` (4–6 s). Trainer của Asteroid có pipeline dữ liệu riêng, nên chỉ dùng nếu viết adapter đọc từ `RemixDataset`. Đã chọn trainer nào thì dùng thống nhất cho cả hai bản Conv-TasNet.
 
 ### B3. HT-Demucs retrain: **không ưu tiên**
 - Chỉ có 86 bài train, trong khi transformer cần nhiều dữ liệu. Chạy trên GTX 1650 4 GB cũng không khả thi.
-- Nếu reviewer đòi: thuê A100, dùng `demucs` (dora) với `samplerate=16000`, `audio_channels=1`, `sources=[vocals, accompaniment]`, `nfft=2048`, giữ augmentation gốc, loss L1. Ghi là "HT-Demucs (MUSDB-only, 16k mono)".
+- Nếu reviewer đòi: thuê A100, dùng `demucs` (dora) với pipeline dữ liệu riêng của nó (ngoại lệ duy nhất không đi qua `src/data/`; phải dùng đúng split 86/14/50 và mono 16 kHz), `samplerate=16000`, `audio_channels=1`, `sources=[vocals, accompaniment]`, `nfft=2048`, giữ augmentation gốc, loss L1. Ghi là "HT-Demucs (MUSDB-only, 16k mono)".
 
 ---
 
@@ -190,18 +194,21 @@ Mọi ablation dùng công thức train của nhóm A, 3 seed, chỉ đổi đú
 
 ### Diễn giải τ
 - Vẽ τ_k(t) bên dưới spectrogram.
-- Đo tương quan giữa mức giảm τ và thời điểm có tiếng trống. Lấy onset từ stem `drums` của MUSDB, nên cần bản prep có thêm stem drums.
+- Đo tương quan giữa mức giảm τ và thời điểm có tiếng trống. Lấy onset từ stem `drums` của MUSDB (`TrackDataset` với `targets` có `drums`).
 
 ---
 
 ## 6. Việc cần sửa trong code trước khi chạy chính thức
 
-- [ ] Thêm `--seed` vào `train.py` (hiện chưa có), seed cho `random`, `numpy`, `torch`.
+- [x] Chuyển `train.py` và `eval_compare.py` sang `project/src` (`src/train.py`, `src/evaluate.py`, `docs/03`). Tham số train ở `configs/train.yaml`, tham số model ở `configs/<model>.yaml`.
+- [x] Seed: `--seed N` seed cho `random`, `numpy`, `torch` và `RemixDataset`.
 - [ ] Chốt số bước (20k hay 30k). Vẽ đường vocals SDR trên tập valid của các run cũ: nếu vẫn tăng ở 20k thì tăng số bước cho **toàn bộ** nhóm A.
-- [ ] Khi `--resume`, Adam state đang bị khởi động lại. Nên lưu và nạp cả `opt.state_dict()`, để run có resume không khác run chạy một mạch.
+- [x] Resume lưu và nạp trạng thái Adam và RNG. Run có resume cho ra đúng cùng trọng số với run chạy một mạch (đã có test).
 - [ ] Thêm `--ctrl {cfc,gru}`, `--order`, `--delay`, `--tau-range`, `--static-tau` (tức τ học được nhưng tĩnh).
-- [ ] Viết `models/stft_erb_gru.py` (A1) và `models/convtasnet_tiny.py` (A6). Cho `train.py` và `eval_compare.py` nhận tên model.
-- [ ] Xuất bản wav 16k mono cho UMX và Conv-TasNet; thêm stem `drums` cho phần diễn giải τ.
+- [x] Chuyển LRF sang `src/models/lrf.py`: `configs/lrf.yaml` (A4), `configs/lrf_fixed.yaml` (A3). A5 = `--set model.ifeat=true`. Output khớp với code cũ (có test).
+- [ ] Viết `models/stft_erb_gru.py` (A1) và `models/convtasnet_tiny.py` (A6). Trainer đã nhận model theo tên (`--model`).
+- [ ] Cho UMX và Conv-TasNet đọc dữ liệu qua `RemixDataset` / `TrackDataset` (không còn wav 16k trên đĩa).
+- [ ] Loader cho MoisesDB và MUSDB18-XL (mục 1.4). Với XL, mixture phải đọc từ file.
 - [ ] Chạy lại `test_model.py` (kiểm tra causal, ổn định, streaming khớp offline) cho mỗi model mới.
 
 ---
@@ -224,6 +231,8 @@ Tốc độ đo trên GTX 1650: khoảng 0.9–2.0 s/bước, nên **20k bước
 ---
 
 ## 8. Kết quả hiện có (1 seed, 20k bước, vocals cSDR / accomp cSDR, dB)
+
+Các run này dùng bản **2 nguồn** (vocals / accompaniment) và pipeline cũ, nên không so trực tiếp được với run 4 nguồn mới.
 
 | Run | Tham số | Vocals | Accomp |
 |---|---|---|---|

@@ -1,0 +1,30 @@
+# LRF, Liquid Resonator Filterbank: A4 "LRF liquid" (docs/00 section 2). Code: src/models/lrf.py.
+# A3 "LRF fixed" = configs/lrf_fixed.yaml (inherits this file, liquid: false). Rules: docs/02.
+# Number of sources = len(dataloader.targets); sample rate = loader.sample_rate.
+
+model:
+  name: lrf
+
+  # filterbank (fast path, per sample)
+  K: 64                                 # bands, centre frequencies equally spaced on the ERB-rate scale
+  fmin: 40.0                            # Hz, lowest centre frequency
+  fmax: 7600.0                          # Hz, highest centre frequency (Nyquist is 8 kHz)
+  order: 4                              # cascade of identical complex one-poles; 4 = gammatone
+  bw_factor: 1.019                      # init bandwidth = bw_factor * ERB(f) (Hohmann 2002); tau0 = 1 / (2 pi bw)
+  delay: 64                             # synthesis latency, samples (4 ms): band envelopes are aligned to peak here
+  synth_ir_len: 4096                    # impulse-response length used to fit the per-band synthesis gains
+  erb:                                  # ERB scale, Glasberg & Moore (1990)
+    rate_scale: 21.4                    # ERB-rate(f) = rate_scale * log10(1 + rate_slope * f)
+    rate_slope: 0.00437                 # 1 / Hz
+    bw_min: 24.7                        # ERB(f) = bw_min + f / bw_div, Hz
+    bw_div: 9.265
+
+  # controller (slow path, once per hop)
+  hop: 128                              # block size, samples (8 ms); total latency = hop + delay = 12 ms
+  nh: 64                                # CfC hidden size
+  energy_div: 10.0                      # controller input = log(band power) / energy_div
+  liquid: true                          # controller also sets the time constants: the A4 / A3 switch
+  tau_range: 2.0                        # log tau = log tau0 + tau_range * tanh(W h), bounded around the init
+  smooth: false                         # ramp masks linearly within each hop (no zipper steps)
+  ifeat: false                          # controller also sees per-band instantaneous-frequency deviation (A5)
+  eps: 1.0e-8                           # guard inside log(band power) and in the IF normalisation
