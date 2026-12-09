@@ -153,8 +153,9 @@ class LRF(nn.Module):
         s = (zd[..., 1:] * zd[..., :-1].conj()).sum(-1) * torch.exp(-1j * self.omega) / (P.detach().sum(-1) + self.eps)
         return torch.cat([e, s.imag / self.bw], -1)
 
-    def forward(self, x, state=None, return_tau=False):
-        """x (B, T), T a multiple of hop -> y (B, S, T) delayed by `delay` samples, new state[, taus (B, F, K)]."""
+    def forward(self, x, state=None, trace=False):
+        """x (B, T), T a multiple of hop -> y (B, S, T) delayed by `delay` samples, new state[, trace].
+        trace=True also returns the time constants used for every block (see models/__init__.py)."""
         B, T = x.shape
         H = self.hop
         assert T % H == 0, f"length {T} must be a multiple of hop {H}"
@@ -175,10 +176,36 @@ class LRF(nn.Module):
             ys.append(buf.gather(-1, idx).sum(2))
             buf = buf[..., H:]
 
-            if return_tau:
+            if trace:
                 taus.append(logtau)
             if self.liquid:                                              # next block's time constants
                 logtau = self.logtau0 + self.tau_range * torch.tanh(self.dtau(h))
         y = torch.cat(ys, -1)
         out = (y, (z0, h, logtau, buf, mp))
-        return out + (torch.stack(taus, 1),) if return_tau else out
+        if not trace:
+            return out
+        return out + ({"tau_ms": {"values": torch.stack(taus, 1).exp() * 1000,          # (B, F, K)
+                                  "base": self.logtau0.exp() * 1000,                    # physical init tau0
+                                  "freqs": self.omega * self.fs / (2 * math.pi),
+                                  "frame_rate": self.fs / self.hop}},)
+
+    # ------------------------------------------------------------------------------- results tables / figures
+    def macs_per_second(self):
+        """Real multiply-accumulates per second of audio of the streaming form (per-sample recursion, as on a
+        microcontroller; the FFT blocks of forward() compute the same thing). Counted: complex products as 4 MACs,
+        real x complex as 2, every Linear as in x out. Not counted: additions without a product, biases, and the
+        elementwise nonlinearities (exp, log, tanh, sigmoid, softmax; with `liquid` also the per-hop exp/cos/sin
+        that turn tau into the pole coefficients)."""
+        K, S, n, nh = self.K, self.S, self.order, self.nh
+        per_sample = (K * (4 * n + 1 + 2 * (n - 1))        # cascade: a z (complex) + (1 - r) u (real in, then complex)
+                      + 2 * K                              # band power |z|^2 for the controller
+                      + (4 * K if self.ifeat else 0)       # z[n] conj(z[n-1]) for the IF feature
+                      + 2 * K                              # synthesis: Re(c z), gain and phase folded into one complex c
+                      + S * K                              # per-source masks
+                      + (S * K if self.smooth else 0))     # mask ramp within the hop
+        nin = 2 * K if self.ifeat else K
+        per_hop = ((nin + nh) * nh + 4 * nh * nh           # CfC: bb, f1, f2, ta, tb
+                   + nh * S * K                            # mask head
+                   + (nh * K if self.liquid else 0)        # tau head
+                   + (K if self.ifeat else 0))             # IF normalisation by the ERB bandwidth
+        return self.fs * per_sample + self.fs / self.hop * per_hop

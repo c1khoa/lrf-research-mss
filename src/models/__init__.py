@@ -12,6 +12,13 @@ Contract every model follows, so one trainer and one evaluator serve them all:
                  S = number of targets, in the order of `dataloader.targets`; T must be a multiple of `hop`
     hop          int, block size the input length must be a multiple of (1 = any length)
     delay        int, algorithmic latency in samples: y[..., n] estimates the targets at n - delay
+
+Optional, used by src/evaluate.py for the results tables and figures (src/evaluation/complexity.py, src/report.py):
+    macs_per_second()  float, real multiply-accumulates per second of audio of the streaming form
+    forward(x, state=None, trace=True)
+                       returns (y, state, trace), trace = {name: {"values": (B, F, K), "freqs": (K,) Hz,
+                       "frame_rate": frames per second, "base": (K,) optional reference value}}: internal signals
+                       per block (F) and band (K), drawn as heatmaps; frame f covers input samples [f hop, (f+1) hop)
 """
 import importlib
 

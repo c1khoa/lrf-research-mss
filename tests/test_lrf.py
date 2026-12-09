@@ -77,9 +77,10 @@ def test_stable_with_wild_tau():
     m = make()
     torch.nn.init.normal_(m.dtau.weight, std=3.0)
     with torch.no_grad():
-        y, _, logtau = m(torch.randn(1, m.hop * 200) * 10, return_tau=True)
+        y, _, tr = m(torch.randn(1, m.hop * 200) * 10, trace=True)
     assert torch.isfinite(y).all()
-    assert (torch.exp(-1 / (logtau.exp() * m.fs)) < 1).all()   # poles inside the unit circle
+    tau = tr["tau_ms"]["values"] / 1000
+    assert (torch.exp(-1 / (tau * m.fs)) < 1).all()   # poles inside the unit circle
 
 
 def test_sources_sum_to_bank_output(x):
@@ -144,3 +145,16 @@ def test_ifeat_streaming_causal_and_finite_on_silence(x):
     m(xz)[0].square().sum().backward()
     assert torch.isfinite(xz.grad).all()
     assert all(torch.isfinite(p.grad).all() for p in m.parameters() if p.grad is not None)
+
+
+def test_cost_and_trace(x):
+    """macs_per_second counts the tau head only with `liquid`; trace gives one tau per block and band."""
+    a4, a3 = make(), make("model.liquid=false")
+    assert a4.macs_per_second() - a3.macs_per_second() == pytest.approx(a4.fs / a4.hop * a4.nh * a4.K)
+    with torch.no_grad():
+        y, _, tr = a4(x, trace=True)
+    assert torch.equal(y, a4(x)[0])                                  # tracing does not change the output
+    tr = tr["tau_ms"]
+    assert tr["values"].shape == (x.shape[0], x.shape[-1] // a4.hop, a4.K) and tr["freqs"].shape == (a4.K,)
+    assert tr["frame_rate"] == a4.fs / a4.hop and (tr["values"] > 0).all()
+    assert torch.allclose(tr["values"][:, 0], tr["base"].expand(x.shape[0], -1))   # block 0 runs at tau0
