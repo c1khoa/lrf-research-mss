@@ -97,6 +97,5 @@ push/
 
 # Secrets and local overrides
 .env
-.env.*
 *.local.yaml
 .claude/settings.local.json
