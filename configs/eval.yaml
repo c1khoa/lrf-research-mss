@@ -3,11 +3,39 @@
 evaluate:
   split: test                           # never used for training or checkpoint selection
   targets: [vocals, drums, bass, other] # must match dataloader.targets of the evaluated runs
-  out: results                          # results/<tag>/: per-track csv, summary csv
+  out: results                          # results/<tag>/: per-track csv, summary csv, models.csv, examples/, report/
   limit: null                           # only the first N tracks (quick check); null = all
   bss_window: 1.0                       # BSSEval v4 window, seconds (SiSEC18)
   bss_hop: 1.0                          # BSSEval v4 hop, seconds (SiSEC18)
   checkpoint: best.pt                   # which checkpoint of a run directory to evaluate
+  examples:                             # excerpts saved for every model: demo audio, spectrograms, traces (tau)
+    tracks: [Al_James-Schoolboy_Facination, Cristina_Vane-So_Easy]   # track folders of the split; [] = none
+    start: 60.0                         # seconds from the start of the track
+    seconds: 10.0                       # excerpt length
+  figures:                              # run:<name> models: full-track figure (STFT, waveforms, trace such as tau)
+    tracks: null                        # per track in results/<tag>/tracks/<model>/; null = all, [] = none
+  report: true                          # run src/report.py on results/<tag>/ at the end
+
+# Tables, statistics and figures from results/<tag>/ (src/report.py; also run by evaluate.py).
+report:
+  seed_regex: "_s(\\d+)$"               # run:<group>_s<k> are seeds of one model: shown as mean ± std over seeds
+  std_ddof: 1                           # sample std over seeds (numpy ddof)
+  aggregate:                            # metric -> how per-track values are pooled over tracks
+    cSDR: median                        # SiSEC18
+    SIR: median
+    SAR: median
+    uSDR: mean                          # MDX21
+  main: cSDR                            # metric of the main table, the box plots, the Pareto plot and the tests
+  reference: null                       # model tested against every other one (Wilcoxon signed-rank over tracks,
+                                        # paired, seed-averaged); null = the first run:<group> of the report
+  alpha: 0.05                           # significance level after Holm correction over all tests of the report
+  decimals: 2                           # dB in the tables
+  figures:
+    format: pdf                         # vector figures for the paper (png also works)
+    dpi: 200                            # resolution of raster parts (spectrograms, heatmaps)
+    width: 7.0                          # inches, two-column paper width
+    row_height: 1.6                     # inches per row of a figure grid
+                                        # spectrogram settings: figures.spec in configs/train.yaml
 
 pretrained:                             # external references (group C); need the `baselines` poetry group
   umxhq:
