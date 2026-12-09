@@ -28,8 +28,8 @@
 | File | Nội dung |
 |---|---|
 | `configs/musdb.yaml` | `dataset` (stem, nhóm), `splits`, `loader` (sample rate, độ dài đoạn, length, seed, worker, resample), `augment` |
-| `configs/train.yaml` | `run` (thư mục, thiết bị, seed), `dataloader`, `train` (số bước, batch, clip), `optim`, `loss`, `eval` (validation khi train), `log` |
-| `configs/eval.yaml` | `evaluate` (split test, BSSEval), `pretrained` (umxhq, htdemucs) |
+| `configs/train.yaml` | `run` (thư mục, thiết bị, seed), `dataloader`, `train` (số bước, batch, clip), `optim`, `loss`, `eval` (validation khi train, hình mỗi epoch), `figures` (hình theo bài: kích thước, đoạn 10 s, τ), `mlflow` (DagsHub), `log` |
+| `configs/eval.yaml` | `evaluate` (split test, BSSEval, examples, hình, report), `pretrained` (umxhq, htdemucs), `report` (gộp seed, kiểm định, bảng, hình) |
 | `configs/<model>.yaml` | mục `model`, với `name` trùng `src/models/<name>.py` |
 
 Một run ghép `musdb.yaml` + `train.yaml` + `<model>.yaml` bằng `load_run_config()`, rồi áp `--set key=value`. Key trong `--set` phải có sẵn trong config, gõ sai tên key sẽ báo lỗi chứ không âm thầm thêm key mới. Config đã ghép được lưu ở `runs/<name>/config.yaml`.

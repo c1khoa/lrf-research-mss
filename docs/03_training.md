@@ -1,7 +1,7 @@
 # 03 · Train và đánh giá
 
-> Code: `src/train.py`, `src/evaluate.py`, `src/training/`, `src/evaluation/`, `src/models/__init__.py`
-> Config: `configs/train.yaml`, `configs/eval.yaml` · Test: `tests/test_train.py` · Cập nhật: 08/12/2026
+> Code: `src/train.py`, `src/evaluate.py`, `src/report.py`, `src/training/`, `src/evaluation/`, `src/utils/tracking.py`, `src/models/__init__.py`
+> Config: `configs/train.yaml`, `configs/eval.yaml` · Test: `tests/test_train.py`, `tests/test_report.py` · Cập nhật: 09/12/2026
 
 ## Lệnh
 
@@ -20,6 +20,9 @@ python src/train.py --model lrf --name smoke --set train.steps=20 --set train.ep
 # đánh giá trên tập test
 python src/evaluate.py --models run:lrf_liquid_s0,run:lrf_fixed_s0
 python src/evaluate.py --models mixture,umxhq,htdemucs               # cần nhóm poetry `baselines`
+
+# gộp nhiều lần eval thành một report
+python src/report.py results/main results/baselines --out results/paper
 ```
 
 - **Config của một run** = `musdb.yaml` + `train.yaml` + `<model>.yaml`, sau đó áp từng `--set key=value`. Key phải có sẵn, gõ sai tên sẽ báo lỗi. Nguyên tắc xem ở `docs/02`.
@@ -37,6 +40,8 @@ python src/evaluate.py --models mixture,umxhq,htdemucs               # cần nh�
 | `last.pt` | Model, optimizer (Adam), step, epoch, best, trạng thái RNG |
 | `best.pt` | Như `last.pt`, ở epoch có SDR của `eval.select` cao nhất |
 | `nonfinite_<k>.pt` | Các batch đầu tiên có gradient không hữu hạn (đã bỏ qua), tối đa `train.nonfinite_dumps` |
+| `figures/epoch_<k>/<track>/` | Hình và audio của các bài valid ở epoch k (mục "Hình theo bài" bên dưới) |
+| `mlflow_run_id` | Id của run MLflow tương ứng; `--resume` log tiếp vào run này |
 
 ## Màn hình khi train
 
@@ -49,13 +54,16 @@ python src/evaluate.py --models mixture,umxhq,htdemucs               # cần nh�
   augment    : remix, gain[0.25, 1.25]
   schedule   : 20,000 steps = 20 epochs × 1000 · lr 0.001 → 0.0001 (cosine)
   validation : every epoch · 10 s chunks · best by vocals
+  figures    : every 1 epoch(s) · 14 tracks
   seed       : 0
   output     : .../runs/lrf_liquid_s0
+  mlflow     : lrf-mss · run 3f2a… · https://dagshub.com/c1khoa/LRF-Research-MSS.mlflow
 ────────────────────────────────────────────────────────────────────────────────
 epoch  1/20 100%|████████████████████████| 1000/1000 [18:20<00:00, 1.10s/step] │ loss 0.6194 │ wave 0.0324 │ stft 0.5870 │ grad 0.50 │ lr 9.98e-04
 epoch  1/20 · step 1,000/20,000 · 1.10 s/step · elapsed 18m45s · ETA 5h56m
   train │ loss 0.6399 │ wave 0.0328 │ stft 0.6071 │ grad 0.51 │ skipped 0
   valid │ vocals   1.20 dB │ drums   2.10 dB │ bass   0.80 dB │ other   0.50 dB │ mixture  25.04 dB │ 25 s  ★ best vocals
+  figs  │ 14 tracks → .../runs/lrf_liquid_s0/figures/epoch_001 │ 600 s
 ```
 Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của thanh tiến trình là trung bình trên cửa sổ `log.every` bước gần nhất. Dòng `train` là trung bình cả epoch.
 
@@ -83,8 +91,107 @@ Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của 
 - Đọc `TrackDataset(split="test")`, nên mọi model nhận cùng một mixture mono 16 kHz.
 - `run:<name>` dựng lại model từ `runs/<name>/config.yaml` rồi nạp `best.pt` (`evaluate.checkpoint`). Mỗi bài chạy **một lượt có trạng thái trên toàn bài**, không cắt đoạn.
 - `mixture` là mốc dưới (trả về chính mixture cho mọi target). `umxhq` và `htdemucs` là model pretrained, input được resample lên tần số gốc của chúng (stereo) rồi resample về lại. Hai model này cho ra 4 stem, rồi được gộp theo `dataset.groups` nếu target là nhóm (ví dụ accompaniment).
-- Metric: cSDR, SIR, SAR (BSSEval v4, cửa sổ 1 s, median theo cửa sổ rồi median theo bài) và uSDR (SDR toàn cục, trung bình theo bài). Kèm số tham số và RTF.
-- Kết quả: `results/<tag>/<model>.csv` (từng bài, từng nguồn), `summary.csv` và một bảng in ra màn hình.
+- Metric: cSDR, SIR, SAR (BSSEval v4, cửa sổ 1 s, median theo cửa sổ rồi median theo bài) và uSDR (SDR toàn cục, trung bình theo bài).
+- Không ghi chồng: nếu `results/<tag>/` đã có dữ liệu thì script dừng (csv sẽ bị nối thêm dòng). Chọn `--tag` khác.
+- **Nên đánh giá mọi seed và mọi model trong một lệnh** để report gộp seed và chạy kiểm định cùng lúc:
+  ```bash
+  python src/evaluate.py --tag main --models run:lrf_liquid_s0,run:lrf_liquid_s1,run:lrf_liquid_s2,run:lrf_fixed_s0,run:lrf_fixed_s1,run:lrf_fixed_s2,mixture
+  python src/report.py results/main results/baselines --out results/paper    # gộp nhiều lần eval
+  ```
+
+### Output trong `results/<tag>/`
+
+| File | Nội dung |
+|---|---|
+| `<model>.csv` | Từng bài × từng nguồn: cSDR, SIR, SAR, uSDR |
+| `summary.csv` | Từng model × từng nguồn, gộp qua bài (cũng in ra màn hình) |
+| `models.csv` | Từng model: params, causal, latency (hop + delay, ms), MMAC/s, state KB, RTF, thiết bị |
+| `tracks/<model>/<track>/` | Model `run:` (`evaluate.figures.tracks`, mặc định mọi bài): overview + các đoạn 10 s (hình + audio), xem mục dưới |
+| `examples/<track>/` | Đoạn `evaluate.examples` (mặc định 60–70 s của 2 bài): `mixture.wav`, `reference/*.wav`, `<model>/*.wav` (trang demo), `<model>/trace_*.npz` (LRF: τ theo thời gian) |
+| `report/` | Do `src/report.py` tạo (`evaluate.report: true`), xem dưới |
+
+### Hình theo bài (`src/evaluation/figures.py`, cấu hình ở `figures` trong `configs/train.yaml`)
+
+Ước lượng và τ lấy từ **một lượt chạy stateful trên toàn bài** (`separate(..., trace=True)`), rồi được tách thành các file nhỏ:
+
+```
+<track>/
+├── overview.png          cả bài: STFT mixture · heatmap τ change · dải τ theo nhóm band + năng lượng stem;
+│                         khung = các đoạn chi tiết
+└── <a>-<b>s/             mỗi đoạn figures.segments.seconds (10 s)
+    ├── stft.png          mixture + mỗi stem: reference (trái) | estimate (phải), STFT
+    ├── wave.png          cùng bố cục, waveform
+    ├── tau.png           (đọc chính) STFT mixture, dưới là dải τ theo nhóm band + dải năng lượng từng stem
+    ├── tau_map.png       heatmap: τ / τ0 và τ change theo thời gian
+    └── audio/            mixture.wav, ref_<stem>.wav, est_<stem>.wav
+```
+
+- **Kích thước:** mọi panel rộng hết ảnh (`figures.width`, 16 inch) và có tỉ lệ ngang : dọc = `figures.panel_aspect` (mặc định 2:1; 4:3 là `1.333`), ảnh cao dần theo số panel. Trong `tau.png`, khối dải (τ + 4 stem) cao bằng một panel. Cỡ chữ `figures.font_size`.
+- **Số dB trên tiêu đề estimate** là điểm của **cả bài**, không phải riêng đoạn 10 s: khi validation là SDR toàn cục (như `valid.csv`), khi evaluate là cSDR (BSSEval, như `<model>.csv`).
+- **Các đoạn:** `segments.starts` (cố định, mặc định 60 s, giống nhau mọi epoch để so sánh) cộng `segments.auto` đoạn (mặc định 1) nơi τ thay đổi nhiều nhất, không chồng lên nhau. Đoạn tự chọn chỉ dùng để khám phá; hình cho paper nên dùng đoạn cố định.
+- **Các panel τ:**
+
+| Panel | Công thức | Cho biết |
+|---|---|---|
+| `relative to the init` (`tau_map.png`) | log2(τ / τ0) | model đã dịch τ khỏi gammatone bao nhiêu (thường cố định theo thời gian) |
+| `change over time` (`tau_map.png`, `overview.png`) | log2(τ / median của band trên cả bài) | **phần liquid**: τ đổi theo nội dung. Thang màu theo phân vị `trace_percentile`, vì block đầu luôn chạy ở τ0 |
+| dải dưới STFT (`tau.png`, `overview.png`) | `change over time` gộp theo nhóm band (`figures.tau.band_groups_hz`, mặc định < 300 Hz, 300 Hz–2 kHz, > 2 kHz), làm mượt `smooth_ms`; dưới nó mỗi stem thật một dải năng lượng RMS | τ phản ứng với nguồn nào. Không lấy trung bình cả 64 band vì các band thường đổi ngược chiều nhau và triệt tiêu |
+
+- **Validation:** mỗi `eval.figures.every` epoch, cho `eval.figures.tracks` (mặc định mọi bài valid trong `eval.limit`), lưu ở `runs/<name>/figures/epoch_<k>/<track>/`. Mỗi bài tốn thêm một lượt stateful (CPU Mac: bài 200 s khoảng 35 s chạy và 7 s vẽ). Giảm tải: `--set eval.figures.every=5` hoặc `--set "eval.figures.tracks=[ANiMAL-Rockshow]"`; tắt: `--set eval.figures.every=0`.
+- **Evaluate:** chỉ model `run:`, lưu ở `results/<tag>/tracks/<model>/<track>/`. Không tốn thêm lượt chạy (dùng chung lượt tính metric).
+- Model không có trace vẫn có `overview.png` (chỉ STFT) `stft.png` và `wave.png`, không có `tau.png`, `tau_map.png`.
+
+### `report/` (`src/report.py`, mục `report` trong `configs/eval.yaml`)
+
+- **Gộp seed:** `run:<nhóm>_s<k>` (`report.seed_regex`) là một model. Mỗi seed được gộp qua bài (median với cSDR/SIR/SAR, mean với uSDR), rồi lấy **mean ± std qua seed**. `avg` = trung bình 4 nguồn.
+- `table_<metric>.csv`, `tables.md` (mọi metric), `tables.tex` (metric chính, booktabs, ô tốt nhất in đậm): mỗi dòng một model, có cột params / causal / latency / MMAC/s / state / RTF.
+- `wilcoxon.csv`: `report.reference` (mặc định nhóm `run:` đầu tiên) so với từng model khác, theo từng nguồn và avg. Wilcoxon signed-rank ghép cặp theo bài (giá trị đã trung bình qua seed), hiệu chỉnh Holm trên toàn bộ phép kiểm, kèm median chênh lệch và số bài thắng.
+- Hình: `box_cSDR` (phân bố theo bài), `pareto` (cSDR avg so với params và MMAC/s, trục log), `curves` (train loss và valid SDR theo step, đọc `runs/<name>/*.csv`), `example_<track>` (spectrogram mixture / reference / mỗi model một seed), `trace_<track>_<model>_tau_ms` (τ theo thời gian dưới spectrogram mixture, và độ lệch so với median của từng band).
+
+### Độ phức tạp (`src/evaluation/complexity.py`)
+
+- **MMAC/s** lấy từ `model.macs_per_second()` (tuỳ chọn trong hợp đồng model). Với LRF đây là **đếm giải tích dạng streaming từng mẫu** (như khi chạy trên MCU): nhân phức = 4 MAC, thực × phức = 2, Linear = in × out; không tính phép cộng đơn, bias, và các hàm phi tuyến (exp, log, tanh, softmax, và exp/cos/sin khi đổi τ thành hệ số cực). Cấu hình mặc định: A4 ≈ 37.4, A3 ≈ 36.9 MMAC/s.
+- **state KB**: tổng byte của state mà `forward` trả về (batch 1), tức bộ nhớ trạng thái của **bản cài đặt tham chiếu**. Với LRF 67.5 KB, phần lớn là delay line tổng hợp `S × K × delay` float32 (64 KB). Bản MCU có thể nhỏ hơn.
+- Model pretrained (umxhq, htdemucs) là offline: latency / MMAC/s / state ghi `n/a`. Số liệu của các paper khác điền tay nếu cần.
+
+## MLflow / DagsHub (`src/utils/tracking.py`, mục `mlflow` trong `configs/train.yaml`)
+
+Mọi thứ vẫn ghi ra đĩa như trên; MLflow là bản sao để xem trên web. Lỗi mạng chỉ in một dòng cảnh báo, không dừng train.
+
+- **Kết nối:** `mlflow.tracking_uri: https://dagshub.com/c1khoa/LRF-Research-MSS.mlflow` (đuôi `.mlflow`). Token không để trong config. Lấy token ở DagsHub → Settings → Tokens, lưu vào Kaggle Secrets tên `DAGSHUB_TOKEN`, rồi chạy đầu notebook:
+  ```python
+  import os
+  from kaggle_secrets import UserSecretsClient
+  os.environ["MLFLOW_TRACKING_USERNAME"] = "c1khoa"          # hoặc tài khoản collaborator của repo
+  os.environ["MLFLOW_TRACKING_PASSWORD"] = UserSecretsClient().get_secret("DAGSHUB_TOKEN")
+  ```
+  Ở máy local thì `export` hai biến đó trong shell.
+- **Tự tắt, train vẫn chạy và lưu đủ ra đĩa:**
+
+| Tình huống | Kiểm tra lúc | Dòng in ra |
+|---|---|---|
+| Chưa cài gói mlflow | khởi tạo | `mlflow: package not installed ...` |
+| Thiếu `MLFLOW_TRACKING_USERNAME` hoặc `MLFLOW_TRACKING_PASSWORD` (`mlflow.require_credentials: true`) | khởi tạo, **không gọi mạng** | `mlflow: MLFLOW_TRACKING_PASSWORD not set, tracking off ...` |
+| Sai user/token hoặc không có quyền trên repo (401/403) | bắt đầu run | `mlflow: credentials rejected ...` |
+| Không kết nối được server | bắt đầu run | `mlflow: server not reachable ...` |
+| Mạng rớt giữa chừng | mỗi lần gửi | một dòng cảnh báo, lần sau thử lại |
+
+  Header in `mlflow : off` khi đã tắt.
+- **Gói:** `mlflow-skinny` (chỉ client) nằm trong dependencies chính. Muốn xem UI ở local thì cài thêm `mlflow` đầy đủ.
+- **Chạy offline:** `--set mlflow.enabled=false`, hoặc `--set mlflow.tracking_uri=mlruns` để ghi ra thư mục `mlruns/` ở local (code tự bật `MLFLOW_ALLOW_FILE_STORE`, vì MLflow 3 mặc định từ chối kho dạng thư mục).
+- **Trên Kaggle:** các cell đầy đủ ở `docs/04_kaggle.md`.
+- **Kiểm tra kết nối:** chạy lệnh "chạy thử vài phút" ở đầu file. Dòng `mlflow` trong header phải có run id, và run `smoke` xuất hiện ở tab Experiments của repo DagsHub.
+- **Experiment:** một experiment chung `lrf-mss`; lọc theo tag `kind` (`train` / `report`), `model`, `seed`, `run`.
+
+| Lúc | `train.py` đẩy lên |
+|---|---|
+| Bắt đầu | params = toàn bộ config đã làm phẳng (`train.steps`, `model.liquid`...), tags |
+| Mỗi `log.every` step | `train/loss`, `train/wave`, `train/stft`, `train/grad`, `train/lr`, `train/s_per_step` |
+| Mỗi epoch | `valid/<stem>`, `valid/mixture`, `valid/best_<select>`; `config.yaml`, `log.txt`, `train.csv`, `valid.csv`; `checkpoints/last.pt`, và `checkpoints/best.pt` khi tốt hơn (`mlflow.checkpoints`) |
+| Mỗi lần vẽ hình | `figures/epoch_<k>/`: chỉ các file có đuôi trong `mlflow.upload_ext`, nên không có audio |
+
+- **Resume:** run id được lưu ở `runs/<name>/mlflow_run_id`; `--resume` log tiếp vào đúng run cũ.
+- **`evaluate.py`:** tạo một run riêng `report/<tag>` (tag `kind=report`). Metrics là `<metric>/<model>/<stem>` lấy từ `summary.csv` (ví dụ `cSDR/run_lrf_liquid_s0/vocals`); artifacts là các file của `results/<tag>/` (csv, `report/`, png), không có audio.
 
 ## Các model hiện có
 
@@ -115,4 +222,7 @@ Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của 
            ...
    # bắt buộc có thuộc tính int: self.hop (độ dài input phải là bội số), self.delay (độ trễ, số mẫu)
    ```
+   Tuỳ chọn (xem `src/models/__init__.py`):
+   - `macs_per_second()`: số MAC mỗi giây, để điền cột MMAC/s và hình pareto.
+   - `forward(x, state=None, trace=True)` trả `(y, state, {name: {"values": (B, F, K), "freqs", "frame_rate", "base"}})`: đại lượng nội bộ theo thời gian (LRF: `tau_ms`), dùng để vẽ `tau.png`, `tau_map.png` và trace trong report. Không có thì hình chỉ có STFT và waveform.
 3. `python src/train.py --model <name> --name <name>_s0`. Trainer, validation và evaluate dùng lại nguyên, không cần sửa.
