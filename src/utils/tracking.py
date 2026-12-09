@@ -92,8 +92,12 @@ class Tracker:
         got = self._safe("start", go)
         if got is None:
             self.on = False
-            why = "credentials rejected (check user / token and access to the repo)" \
-                if any(f"error code {c}" in self.error for c in (401, 403)) else "server not reachable"
+            if any(f"error code {c}" in self.error for c in (401, 403)):
+                why = "credentials rejected (check user / token and access to the repo)"
+            elif "error code 404" in self.error:
+                why = f"no MLflow server at {self.uri} (check mlflow.tracking_uri, DagsHub: ends in .mlflow)"
+            else:
+                why = "server not reachable"
             self.log.info(f"  mlflow: {why}, tracking off for this run (results are still on disk)")
             return
         self.run_id, resumed = got

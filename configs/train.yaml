@@ -74,11 +74,10 @@ figures: # per-track figures (src/evaluation/figures.py), validation and evaluat
 
 mlflow: # src/utils/tracking.py: train.py and evaluate.py log here too (all on disk anyway)
   enabled: true
-  tracking_uri:
-    https://dagshub.com/c1khoa/LRF-Research-MSS.mflow
-    # server URL, e.g. DagsHub https://dagshub.com/<user>/<repo>.mlflow, or a local
-    # folder (relative to the project). Credentials: env MLFLOW_TRACKING_USERNAME /
-    # MLFLOW_TRACKING_PASSWORD (DagsHub user + token; Kaggle: Secrets), never here
+  tracking_uri: https://dagshub.com/c1khoa/LRF-Research-MSS.mlflow
+    # server URL ending in .mlflow (DagsHub https://dagshub.com/<user>/<repo>.mlflow), or a local folder
+    # (relative to the project). Credentials: env MLFLOW_TRACKING_USERNAME / MLFLOW_TRACKING_PASSWORD
+    # (DagsHub user + token; Kaggle: Secrets), never here
   require_credentials: true            # server URL without both variables set: tracking off at once (no request)
   experiment: lrf-mss # one experiment for every run; filter by the tags model / seed / kind
   upload_ext: [.png, .pdf, .csv, .md, .tex, .txt, .yaml] # files uploaded from folders (figures, report): no audio
