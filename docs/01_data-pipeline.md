@@ -89,7 +89,7 @@ gộp stem thành target → (S, L)
 
 ### Tham số
 - `seg` (mặc định `loader.seg` = 1 s), `multiple`: `L = seg × 16000`, làm tròn xuống thành bội số của `multiple`. Với LRF, truyền `multiple=hop` (128).
-- `length` (mặc định `loader.length` = 32000, tức 1000 bước × batch 32; `train.py` luôn truyền `epoch_steps × batch_size`): số mẫu trong một epoch.
+- `length` (mặc định `loader.length` = 8000, tức 1000 bước × batch 8; `train.py` luôn truyền `epoch_steps × batch_size`): số mẫu trong một epoch.
 - `seed` (mặc định `loader.seed` = 0): dùng 0, 1, 2 cho 3 seed.
 - **Tái lập**: cùng `(seed, epoch, idx)` thì ra đúng cùng một mẫu, dù chạy bao nhiêu worker. Gọi `set_epoch(e)` **trước** vòng lặp của mỗi epoch. Số epoch nằm trong bộ nhớ dùng chung, nên vẫn đến được các worker giữ lại bằng `persistent_workers=True`.
 
