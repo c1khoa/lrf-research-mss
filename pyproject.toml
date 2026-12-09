@@ -12,6 +12,9 @@ dependencies = [
     "pyyaml (>=6.0)",
     "tqdm (>=4.66)",
     "museval (>=0.4)",            # BSSEval v4: cSDR / SIR / SAR
+    "scipy (>=1.10)",             # Wilcoxon signed-rank in src/report.py
+    "matplotlib (>=3.8)",         # figures of src/report.py
+    "mlflow-skinny (>=2.10)",     # MLflow client (DagsHub) for src/utils/tracking.py; full `mlflow` only for a local UI
 ]
 
 [tool.poetry]
@@ -49,7 +52,6 @@ asteroid = ">=0.7"        # Conv-TasNet (causal)
 
 [tool.poetry.group.dev.dependencies]
 pytest = ">=8.0"
-matplotlib = ">=3.8"      # figures in docs/
 ipykernel = ">=6.29"      # notebooks/
 
 [[tool.poetry.source]]

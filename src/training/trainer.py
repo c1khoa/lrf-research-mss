@@ -7,6 +7,11 @@ Per run directory runs/<name>/:
     valid.csv          every epoch: SDR per target and of the mixture (sum of estimates vs input)
     last.pt / best.pt  model + optimizer + step/epoch + RNG states; best by eval.select
     nonfinite_<k>.pt   the first batches whose gradient was not finite (skipped)
+    mlflow_run_id      the MLflow run of this run (configs/train.yaml: mlflow); --resume logs into the same one
+
+MLflow: params = the flattened config; tags kind=train, model, seed, params; metrics train/* every log.every steps
+and valid/* every epoch; artifacts config.yaml, logs and csv, figures/epoch_<k> (mlflow.upload_ext files only)
+and checkpoints/ (mlflow.checkpoints), uploaded after every epoch so a killed session loses nothing.
 
 Resuming continues exactly where last.pt stopped: Adam state, step, epoch, best score and RNG states are
 restored, and the data of every epoch is fixed by (seed, epoch, idx) (src/data/dataset.py).
@@ -18,12 +23,14 @@ from torch.utils.data import DataLoader
 from tqdm import tqdm
 
 from data.dataset import RemixDataset, TrackDataset, worker_init
+from evaluation.figures import TrackFigure
 from evaluation.metrics import sdr
-from evaluation.separate import separate
+from evaluation.separate import separate, traceable
 from models import build, estimates
 from training.losses import SeparationLoss
 from utils.config import need
 from utils.runtime import Meter, RunLog, count_params, fmt_duration, pick_device, seed_everything
+from utils.tracking import Tracker, flatten
 
 
 class _Postfix:
@@ -81,6 +88,13 @@ class Trainer:
         self.select = need(cfg, "eval.select")
         self.sdr_eps = float(need(cfg, "eval.sdr_eps"))
         assert self.select in self.targets, f"eval.select {self.select!r} is not one of {self.targets}"
+        self.fig_every = int(need(cfg, "eval.figures.every"))
+        names, pick = self.valid_set.names[:self.n_valid], need(cfg, "eval.figures.tracks")
+        self.fig_tracks = [i for i, n in enumerate(names) if pick is None or n in set(pick)]
+        self.figure = TrackFigure(need(cfg, "figures"), sr)
+
+        self.track = Tracker(cfg, self.log)
+        self.upload_ckpt = bool(need(cfg, "mlflow.checkpoints"))
 
         self.log_every = int(need(cfg, "log.every"))
         self.bar_width = int(need(cfg, "log.bar_width"))
@@ -158,6 +172,23 @@ class Trainer:
         self.model.train()
         return {k: float(np.mean(v)) for k, v in scores.items()}
 
+    def draw_tracks(self):
+        """Full-track figures of the validation tracks: one stateful pass each (estimates + trace, e.g. tau)."""
+        self.model.eval()
+        out = os.path.join(self.dir, "figures", f"epoch_{self.epoch:03d}")
+        can = traceable(self.model)
+        for i in tqdm(self.fig_tracks, desc="  figures", unit="track", leave=False, ncols=self.log.width):
+            ref, name = self.valid_set[i]
+            mix = ref.sum(0)
+            est, tr = separate(self.model, mix, self.device, trace=True) if can else \
+                (separate(self.model, mix, self.device), None)
+            scores = {t: sdr(est[k], ref[k], self.sdr_eps) for k, t in enumerate(self.targets)}
+            self.figure.draw(os.path.join(out, name), mix.numpy(), ref.numpy(), est.numpy(), self.targets, tr,
+                             scores, f"{os.path.basename(self.dir)} · epoch {self.epoch} · step {self.step} · {name}"
+                                     f" · stateful pass, SDR per estimate")
+        self.model.train()
+        return out
+
     # ---------------------------------------------------------------------------------------------- run
     def header(self):
         self.log.rule(f"run {os.path.basename(self.dir)}")
@@ -174,12 +205,38 @@ class Trainer:
             ("validation", f"every epoch · " + ("full stateful pass" if self.chunk is None else
                                                 f"{self.chunk / self.train_set.sr:g} s chunks") +
                            f" · best by {self.select}"),
+            ("figures", f"every {self.fig_every} epoch(s) · {len(self.fig_tracks)} tracks"
+                        if self.fig_every and self.fig_tracks else "off"),
             ("seed", str(self.seed)),
             ("output", self.dir),
+            ("mlflow", self.track.describe()),
         ])
         self.log.rule()
 
+    def _start_tracking(self):
+        name = os.path.basename(self.dir)
+        tags = {"kind": "train", "run": name, "model": need(self.cfg, "model.name"), "seed": self.seed,
+                "params": count_params(self.model), "device": str(self.device)}
+        self.track.start(name, tags, flatten(self.cfg), os.path.join(self.dir, "mlflow_run_id"))
+
+    def _upload(self, improved):
+        """Small files every epoch: a killed session (Kaggle) loses at most one epoch on the server too."""
+        self.track.files([os.path.join(self.dir, f) for f in ("config.yaml", "log.txt", "train.csv", "valid.csv")])
+        if self.upload_ckpt:
+            self.track.files([os.path.join(self.dir, "last.pt")] + ([os.path.join(self.dir, "best.pt")]
+                                                                    if improved else []), "checkpoints")
+
     def fit(self):
+        self._start_tracking()
+        try:
+            self._fit()
+        except BaseException as e:
+            self.track.end("KILLED" if isinstance(e, KeyboardInterrupt) else "FAILED")
+            raise
+        self.track.files([os.path.join(self.dir, "log.txt")])          # with the final lines
+        self.track.end("FINISHED")
+
+    def _fit(self):
         self.header()
         width = len(str(self.epochs))
         t_start, steps_start = time.time(), self.step
@@ -207,6 +264,8 @@ class Trainer:
                     self.log.csv("train", {"step": self.step, "epoch": self.epoch + 1,
                                            **{k: round(v, 6) for k, v in m.items()},
                                            "s_per_step": round(window.seconds_per_step(), 4)})
+                    self.track.metrics({**{f"train/{k}": v for k, v in m.items()},
+                                        "train/s_per_step": window.seconds_per_step()}, self.step)
                     window.reset()
             bar.close()
             self.epoch += 1
@@ -229,6 +288,8 @@ class Trainer:
             self._save("best.pt")
         self.log.csv("valid", {"step": self.step, "epoch": self.epoch, **{k: round(v, 4) for k, v in val.items()},
                                "best": int(improved), "seconds": round(t_val, 1)})
+        self.track.metrics({**{f"valid/{k}": v for k, v in val.items()}, f"valid/best_{self.select}": self.best,
+                            "epoch": self.epoch}, self.step)
 
         elapsed = time.time() - t_start
         done = self.step - steps_start
@@ -241,3 +302,9 @@ class Trainer:
                       f"grad {m['grad']:.2f} │ skipped {int(m['skipped'] * meter.n)}")
         self.log.info("  valid │ " + " │ ".join(f"{k} {v:6.2f} dB" for k, v in val.items()) +
                       f" │ {t_val:.0f} s{mark}")
+        if self.fig_every and self.fig_tracks and self.epoch % self.fig_every == 0:
+            t_fig = time.time()
+            out = self.draw_tracks()
+            self.log.info(f"  figs  │ {len(self.fig_tracks)} tracks → {out} │ {time.time() - t_fig:.0f} s")
+            self.track.tree(out, f"figures/{os.path.basename(out)}")
+        self._upload(improved)

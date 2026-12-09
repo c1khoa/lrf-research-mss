@@ -45,7 +45,7 @@ def quick(out):
     """--set overrides for a few-second run."""
     return ["--set", f"run.out={out}", "--set", "train.steps=4", "--set", "train.epoch_steps=2",
             "--set", "train.batch_size=2", "--set", "dataloader.num_workers=0", "--set", "eval.limit=1",
-            "--set", "log.every=1"]
+            "--set", "log.every=1", "--set", f"mlflow.tracking_uri={out.parent / 'mlruns'}"]
 
 
 def test_set_rejects_unknown_keys(toy_yaml):
@@ -85,7 +85,10 @@ def test_train_resume_is_exact_and_evaluate_runs(toy_yaml, tmp_path):
     b = torch.load(out / "b" / "last.pt", weights_only=False)
     assert a["step"] == b["step"] == 4
     assert torch.equal(a["model"]["w"], b["model"]["w"])              # resume == uninterrupted run
-    for f in ("config.yaml", "log.txt", "train.csv", "valid.csv", "best.pt"):
+    for f in ("config.yaml", "log.txt", "train.csv", "valid.csv", "best.pt", "figures/epoch_001/ANiMAL-Rockshow/overview.png",
+              "figures/epoch_002/ANiMAL-Rockshow/060-070s/stft.png",
+              "figures/epoch_002/ANiMAL-Rockshow/060-070s/wave.png",
+              "figures/epoch_002/ANiMAL-Rockshow/060-070s/audio/est_vocals.wav"):
         assert (out / "a" / f).exists(), f
     rows = list(csv.DictReader(open(out / "a" / "valid.csv")))
     assert len(rows) == 2 and {"vocals", "drums", "bass", "other", "mixture"} <= set(rows[0])
@@ -94,7 +97,45 @@ def test_train_resume_is_exact_and_evaluate_runs(toy_yaml, tmp_path):
         train.main(["--model", toy_yaml, "--name", "a"] + quick(out))
 
     res = tmp_path / "results"
-    evaluate.main(["--models", "mixture,run:a", "--tag", "t", "--set", f"run.out={out}",
-                   "--set", f"evaluate.out={res}", "--set", "evaluate.limit=1", "--set", "evaluate.split=valid"])
+    ev = ["--models", "mixture,run:a", "--tag", "t", "--set", f"run.out={out}", "--set", f"evaluate.out={res}",
+          "--set", "evaluate.limit=1", "--set", "evaluate.split=valid", "--set", "report.figures.format=png",
+          "--set", "evaluate.examples.tracks=[ANiMAL-Rockshow]", "--set", "evaluate.examples.seconds=2",
+          "--set", f"mlflow.tracking_uri={tmp_path / 'mlruns'}"]
+    evaluate.main(ev)
     summary = list(csv.DictReader(open(res / "t" / "summary.csv")))
     assert [r["model"] for r in summary] == ["mixture"] * 4 + ["run:a"] * 4
+    models = {r["model"]: r for r in csv.DictReader(open(res / "t" / "models.csv"))}
+    assert models["run:a"]["latency_ms"] == str((128 + 64) / 16)          # hop + delay at 16 kHz
+    ex = res / "t" / "examples" / "ANiMAL-Rockshow"
+    for f in ("mixture.wav", "reference/vocals.wav", "mixture/vocals.wav", "run_a/other.wav"):
+        assert (ex / f).exists(), f
+    assert (res / "t" / "tracks" / "run_a" / "ANiMAL-Rockshow" / "060-070s" / "stft.png").exists()  # run: only
+    assert not (res / "t" / "tracks" / "run_a" / "ANiMAL-Rockshow" / "060-070s" / "tau.png").exists()  # no trace
+    assert not (res / "t" / "tracks" / "mixture").exists()
+    for f in ("table_cSDR.csv", "tables.md", "tables.tex", "wilcoxon.csv", "box_cSDR.png", "pareto.png",
+              "curves.png", "example_ANiMAL-Rockshow.png"):
+        assert (res / "t" / "report" / f).exists(), f
+    with pytest.raises(SystemExit):                                     # no appending to an existing tag
+        evaluate.main(ev)
+    check_mlflow(tmp_path / "mlruns", out)
+
+
+def check_mlflow(store, out):
+    """One MLflow run per training run (resume continues it) and one report/<tag> run, without audio."""
+    from mlflow.tracking import MlflowClient
+    c = MlflowClient(f"file:{store}")
+    runs = {r.info.run_name: r for r in c.search_runs([c.get_experiment_by_name("lrf-mss").experiment_id])}
+    assert set(runs) == {"a", "b", "report/t"}
+    for name in ("a", "b"):
+        r = runs[name]
+        assert r.info.run_id == (out / name / "mlflow_run_id").read_text().strip()
+        assert r.info.status == "FINISHED" and r.data.tags["kind"] == "train" and r.data.params["train.steps"] == "4"
+        assert [m.step for m in c.get_metric_history(r.info.run_id, "valid/vocals")] == [2, 4]   # b: resumed
+        files = {f.path for f in c.list_artifacts(r.info.run_id)} | \
+            {f.path for f in c.list_artifacts(r.info.run_id, "checkpoints")}
+        assert {"config.yaml", "log.txt", "valid.csv", "checkpoints/last.pt", "checkpoints/best.pt"} <= files
+    seg = "figures/epoch_002/ANiMAL-Rockshow/060-070s"
+    assert {f.path for f in c.list_artifacts(runs["a"].info.run_id, seg)} == {f"{seg}/stft.png", f"{seg}/wave.png"}
+    rep = runs["report/t"]
+    assert rep.data.tags["kind"] == "report" and "cSDR/run_a/vocals" in rep.data.metrics
+    assert "report/tables.md" in {f.path for f in c.list_artifacts(rep.info.run_id, "report")}
