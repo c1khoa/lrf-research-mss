@@ -40,7 +40,8 @@ python src/report.py results/main results/baselines --out results/paper
 | `last.pt` | Model, optimizer (Adam), step, epoch, best, trạng thái RNG |
 | `best.pt` | Như `last.pt`, ở epoch có SDR của `eval.select` cao nhất |
 | `nonfinite_<k>.pt` | Các batch đầu tiên có gradient không hữu hạn (đã bỏ qua), tối đa `train.nonfinite_dumps` |
-| `figures/epoch_<k>/<track>/` | Hình và audio của các bài valid ở epoch k (mục "Hình theo bài" bên dưới) |
+| `figures/epoch_<k>/<track>/` | Hình và audio của 2 bài valid (`eval.figures.tracks`) ở epoch k (mục "Hình theo bài" bên dưới) |
+| `figures/final_best/<track>/` | Khi train xong: hình và audio của **mọi** bài valid, vẽ bằng `best.pt` (`eval.figures.final`) |
 | `mlflow_run_id` | Id của run MLflow tương ứng; `--resume` log tiếp vào run này |
 
 ## Màn hình khi train
@@ -54,7 +55,7 @@ python src/report.py results/main results/baselines --out results/paper
   augment    : remix, gain[0.25, 1.25]
   schedule   : 20,000 steps = 20 epochs × 1000 · lr 0.001 → 0.0001 (cosine)
   validation : every epoch · 10 s chunks · best by vocals
-  figures    : every 1 epoch(s) · 14 tracks
+  figures    : every 1 epoch(s) · 2 tracks · at the end all 14 tracks with best.pt
   seed       : 0
   output     : .../runs/lrf_liquid_s0
   mlflow     : lrf-mss · run 3f2a… · https://dagshub.com/c1khoa/LRF-Research-MSS.mlflow
@@ -137,7 +138,8 @@ Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của 
 | `change over time` (`tau_map.png`, `overview.png`) | log2(τ / median của band trên cả bài) | **phần liquid**: τ đổi theo nội dung. Thang màu theo phân vị `trace_percentile`, vì block đầu luôn chạy ở τ0 |
 | dải dưới STFT (`tau.png`, `overview.png`) | `change over time` gộp theo nhóm band (`figures.tau.band_groups_hz`, mặc định < 300 Hz, 300 Hz–2 kHz, > 2 kHz), làm mượt `smooth_ms`; dưới nó mỗi stem thật một dải năng lượng RMS | τ phản ứng với nguồn nào. Không lấy trung bình cả 64 band vì các band thường đổi ngược chiều nhau và triệt tiêu |
 
-- **Validation:** mỗi `eval.figures.every` epoch, cho `eval.figures.tracks` (mặc định mọi bài valid trong `eval.limit`), lưu ở `runs/<name>/figures/epoch_<k>/<track>/`. Mỗi bài tốn thêm một lượt stateful (CPU Mac: bài 200 s khoảng 35 s chạy và 7 s vẽ). Giảm tải: `--set eval.figures.every=5` hoặc `--set "eval.figures.tracks=[ANiMAL-Rockshow]"`; tắt: `--set eval.figures.every=0`.
+- **Validation, mỗi epoch:** mỗi `eval.figures.every` epoch, cho các bài trong `eval.figures.tracks` (mặc định 2 bài: `ANiMAL-Rockshow`, `Actions-One_Minute_Smile`; `null` = mọi bài valid trong `eval.limit`), mỗi bài 2 đoạn 10 s, lưu ở `runs/<name>/figures/epoch_<k>/<track>/`. Tên bài không có trong tập valid sẽ được báo một dòng ở đầu log và bỏ qua. Mỗi bài tốn thêm một lượt stateful (CPU Mac: bài 200 s khoảng 35 s chạy và 7 s vẽ). Tắt: `--set eval.figures.every=0`.
+- **Validation, khi train xong** (`eval.figures.final: true`): nạp `best.pt` (đúng model mà `evaluate.py` sẽ dùng) rồi vẽ **mọi** bài valid vào `runs/<name>/figures/final_best/<track>/`. Tiêu đề ghi `best.pt (epoch k · step n)`. Màn hình in thêm dòng `figs │ final, best.pt of epoch k │ 14 tracks → ...` ngay trước `done`. Tắt: `--set eval.figures.final=false`.
 - **Evaluate:** chỉ model `run:`, lưu ở `results/<tag>/tracks/<model>/<track>/`. Không tốn thêm lượt chạy (dùng chung lượt tính metric).
 - Model không có trace vẫn có `overview.png` (chỉ STFT) `stft.png` và `wave.png`, không có `tau.png`, `tau_map.png`.
 
@@ -189,6 +191,7 @@ Mọi thứ vẫn ghi ra đĩa như trên; MLflow là bản sao để xem trên 
 | Mỗi `log.every` step | `train/loss`, `train/wave`, `train/stft`, `train/grad`, `train/lr`, `train/s_per_step` |
 | Mỗi epoch | `valid/<stem>`, `valid/mixture`, `valid/best_<select>`; `config.yaml`, `log.txt`, `train.csv`, `valid.csv`; `checkpoints/last.pt`, và `checkpoints/best.pt` khi tốt hơn (`mlflow.checkpoints`) |
 | Mỗi lần vẽ hình | `figures/epoch_<k>/`: chỉ các file có đuôi trong `mlflow.upload_ext`, nên không có audio |
+| Khi train xong | `figures/final_best/` (mọi bài valid, `best.pt`), `log.txt` cuối cùng |
 
 - **Resume:** run id được lưu ở `runs/<name>/mlflow_run_id`; `--resume` log tiếp vào đúng run cũ.
 - **`evaluate.py`:** tạo một run riêng `report/<tag>` (tag `kind=report`). Metrics là `<metric>/<model>/<stem>` lấy từ `summary.csv` (ví dụ `cSDR/run_lrf_liquid_s0/vocals`); artifacts là các file của `results/<tag>/` (csv, `report/`, png), không có audio.

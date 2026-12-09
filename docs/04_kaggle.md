@@ -62,7 +62,8 @@ Lệnh mặc định:
 | -------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | Seed khác                        | `--name lrf_liquid_s1 --seed 1` (tên phải kết thúc bằng `_s<seed>` để report gộp seed)                               |
 | A3 (τ cố định)                   | `--model lrf_fixed --name lrf_fixed_s0`                                                                              |
-| Vẽ hình thưa hơn hoặc ít bài hơn | `--set eval.figures.every=5`, `--set "eval.figures.tracks=[ANiMAL-Rockshow]"`, tắt hẳn: `--set eval.figures.every=0` |
+| Hình mỗi epoch | Mặc định 2 bài (`ANiMAL-Rockshow`, `Actions-One_Minute_Smile`). Thưa hơn: `--set eval.figures.every=5`; đổi bài: `--set "eval.figures.tracks=[ANiMAL-Rockshow]"`; tắt: `--set eval.figures.every=0` |
+| Hình cuối (mọi bài valid, `best.pt`) | Mặc định bật; tắt: `--set eval.figures.final=false` |
 | Không đẩy lên DagsHub            | `--set mlflow.enabled=false`                                                                                         |
 
 - `dataset.root` được lưu vào `runs/<name>/config.yaml`, nên khi `--resume` và `evaluate.py run:<name>` sẽ dùng lại, không cần `--set` thêm.

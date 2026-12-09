@@ -44,7 +44,10 @@ eval: # validation during training (final numbers: src/evaluate.py)
   sdr_eps: 1.0e-9 # SDR = 10 log10(|s|^2 / (|s - y|^2 + eps) + eps); also used by evaluate.py
   figures: # full-track figures (src/evaluation/figures.py) in runs/<name>/figures/epoch_<k>/
     every: 1 # epochs between figures; 0 = never. One extra stateful pass per drawn track
-    tracks: null # validation tracks to draw (folder names); null = all (within eval.limit)
+    tracks: [ANiMAL-Rockshow, Actions-One_Minute_Smile] # validation tracks drawn every `every` epochs (folder
+                                        # names, within eval.limit); null = all
+    final: true # after the last epoch: every validation track (within eval.limit) with best.pt, in
+                                        # runs/<name>/figures/final_best/ (and on MLflow)
 
 figures: # per-track figures (src/evaluation/figures.py), validation and evaluate.py
   format: png # png: spectrograms of whole tracks as vector graphics would be tens of MB

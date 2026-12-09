@@ -10,7 +10,8 @@ Per run directory runs/<name>/:
     mlflow_run_id      the MLflow run of this run (configs/train.yaml: mlflow); --resume logs into the same one
 
 MLflow: params = the flattened config; tags kind=train, model, seed, params; metrics train/* every log.every steps
-and valid/* every epoch; artifacts config.yaml, logs and csv, figures/epoch_<k> (mlflow.upload_ext files only)
+and valid/* every epoch; artifacts config.yaml, logs and csv, figures/epoch_<k> and figures/final_best
+(mlflow.upload_ext files only)
 and checkpoints/ (mlflow.checkpoints), uploaded after every epoch so a killed session loses nothing.
 
 Resuming continues exactly where last.pt stopped: Adam state, step, epoch, best score and RNG states are
@@ -91,6 +92,8 @@ class Trainer:
         self.fig_every = int(need(cfg, "eval.figures.every"))
         names, pick = self.valid_set.names[:self.n_valid], need(cfg, "eval.figures.tracks")
         self.fig_tracks = [i for i, n in enumerate(names) if pick is None or n in set(pick)]
+        self.fig_missing = sorted(set(pick or []) - set(names))          # named tracks not in valid / eval.limit
+        self.fig_final = bool(need(cfg, "eval.figures.final"))
         self.figure = TrackFigure(need(cfg, "figures"), sr)
 
         self.track = Tracker(cfg, self.log)
@@ -172,20 +175,20 @@ class Trainer:
         self.model.train()
         return {k: float(np.mean(v)) for k, v in scores.items()}
 
-    def draw_tracks(self):
-        """Full-track figures of the validation tracks: one stateful pass each (estimates + trace, e.g. tau)."""
+    def draw_tracks(self, tracks, folder, label):
+        """Full-track figures of the given validation tracks in figures/<folder>/: one stateful pass each
+        (estimates + trace, e.g. tau). label: which weights, shown in every title."""
         self.model.eval()
-        out = os.path.join(self.dir, "figures", f"epoch_{self.epoch:03d}")
+        out = os.path.join(self.dir, "figures", folder)
         can = traceable(self.model)
-        for i in tqdm(self.fig_tracks, desc="  figures", unit="track", leave=False, ncols=self.log.width):
+        for i in tqdm(tracks, desc="  figures", unit="track", leave=False, ncols=self.log.width):
             ref, name = self.valid_set[i]
             mix = ref.sum(0)
             est, tr = separate(self.model, mix, self.device, trace=True) if can else \
                 (separate(self.model, mix, self.device), None)
             scores = {t: sdr(est[k], ref[k], self.sdr_eps) for k, t in enumerate(self.targets)}
             self.figure.draw(os.path.join(out, name), mix.numpy(), ref.numpy(), est.numpy(), self.targets, tr,
-                             scores, f"{os.path.basename(self.dir)} · epoch {self.epoch} · step {self.step} · {name}"
-                                     f" · stateful pass, SDR per estimate")
+                             scores, f"{os.path.basename(self.dir)} · {label} · {name} · stateful pass, SDR per estimate")
         self.model.train()
         return out
 
@@ -205,12 +208,15 @@ class Trainer:
             ("validation", f"every epoch · " + ("full stateful pass" if self.chunk is None else
                                                 f"{self.chunk / self.train_set.sr:g} s chunks") +
                            f" · best by {self.select}"),
-            ("figures", f"every {self.fig_every} epoch(s) · {len(self.fig_tracks)} tracks"
-                        if self.fig_every and self.fig_tracks else "off"),
+            ("figures", (f"every {self.fig_every} epoch(s) · {len(self.fig_tracks)} tracks"
+                         if self.fig_every and self.fig_tracks else "per epoch off") +
+                        (f" · at the end all {self.n_valid} tracks with best.pt" if self.fig_final else "")),
             ("seed", str(self.seed)),
             ("output", self.dir),
             ("mlflow", self.track.describe()),
         ])
+        if self.fig_missing:
+            self.log.info(f"  eval.figures.tracks not among the validation tracks (skipped): {self.fig_missing}")
         self.log.rule()
 
     def _start_tracking(self):
@@ -271,9 +277,26 @@ class Trainer:
             self.epoch += 1
             self._end_epoch(epoch_meter, t_start, steps_start, width)
 
+        if self.fig_final:
+            self._final_figures()
         self.log.rule("done")
         self.log.info(f"  best {self.select} {self.best:.2f} dB · checkpoints in {self.dir}")
         self.log.close()
+
+    def _final_figures(self):
+        """Every validation track drawn with best.pt (the model evaluate.py will use), in figures/final_best/."""
+        path = os.path.join(self.dir, "best.pt")
+        if not os.path.exists(path):
+            self.log.info("  figs  │ final: no best.pt, skipped")
+            return
+        ck = torch.load(path, map_location=self.device, weights_only=False)
+        self.model.load_state_dict(ck["model"])                         # training is over: last.pt is on disk
+        t_fig = time.time()
+        out = self.draw_tracks(range(self.n_valid), "final_best",
+                               f"best.pt (epoch {ck['epoch']} · step {ck['step']})")
+        self.log.info(f"  figs  │ final, best.pt of epoch {ck['epoch']} │ {self.n_valid} tracks → {out} │ "
+                      f"{time.time() - t_fig:.0f} s")
+        self.track.tree(out, "figures/final_best")
 
     def _end_epoch(self, meter, t_start, steps_start, width):
         m, sps = meter.mean(), meter.seconds_per_step()
@@ -304,7 +327,8 @@ class Trainer:
                       f" │ {t_val:.0f} s{mark}")
         if self.fig_every and self.fig_tracks and self.epoch % self.fig_every == 0:
             t_fig = time.time()
-            out = self.draw_tracks()
+            out = self.draw_tracks(self.fig_tracks, f"epoch_{self.epoch:03d}",
+                                   f"epoch {self.epoch} · step {self.step}")
             self.log.info(f"  figs  │ {len(self.fig_tracks)} tracks → {out} │ {time.time() - t_fig:.0f} s")
             self.track.tree(out, f"figures/{os.path.basename(out)}")
         self._upload(improved)

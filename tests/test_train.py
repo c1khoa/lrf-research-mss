@@ -88,7 +88,8 @@ def test_train_resume_is_exact_and_evaluate_runs(toy_yaml, tmp_path):
     for f in ("config.yaml", "log.txt", "train.csv", "valid.csv", "best.pt", "figures/epoch_001/ANiMAL-Rockshow/overview.png",
               "figures/epoch_002/ANiMAL-Rockshow/060-070s/stft.png",
               "figures/epoch_002/ANiMAL-Rockshow/060-070s/wave.png",
-              "figures/epoch_002/ANiMAL-Rockshow/060-070s/audio/est_vocals.wav"):
+              "figures/epoch_002/ANiMAL-Rockshow/060-070s/audio/est_vocals.wav",
+              "figures/final_best/ANiMAL-Rockshow/overview.png"):
         assert (out / "a" / f).exists(), f
     rows = list(csv.DictReader(open(out / "a" / "valid.csv")))
     assert len(rows) == 2 and {"vocals", "drums", "bass", "other", "mixture"} <= set(rows[0])
@@ -134,6 +135,7 @@ def check_mlflow(store, out):
         files = {f.path for f in c.list_artifacts(r.info.run_id)} | \
             {f.path for f in c.list_artifacts(r.info.run_id, "checkpoints")}
         assert {"config.yaml", "log.txt", "valid.csv", "checkpoints/last.pt", "checkpoints/best.pt"} <= files
+    assert c.list_artifacts(runs["a"].info.run_id, "figures/final_best/ANiMAL-Rockshow")    # final figures uploaded
     seg = "figures/epoch_002/ANiMAL-Rockshow/060-070s"
     assert {f.path for f in c.list_artifacts(runs["a"].info.run_id, seg)} == {f"{seg}/stft.png", f"{seg}/wave.png"}
     rep = runs["report/t"]
