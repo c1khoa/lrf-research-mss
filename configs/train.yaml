@@ -18,7 +18,7 @@ dataloader:
 train:
   steps: 20000 # total optimizer steps (docs/00: the old runs used 20k; to be confirmed)
   epoch_steps: 1000 # steps per epoch = validation and checkpoint interval
-  batch_size: 8
+  batch_size: 32                        # 32 x 7 s = 224 s of audio per step (loader.seg in musdb.yaml)
   grad_clip: 5.0 # max global grad norm; batches with a non-finite norm are skipped
   nonfinite_dumps: 3 # save the first N skipped batches to runs/<name>/nonfinite_<k>.pt
 

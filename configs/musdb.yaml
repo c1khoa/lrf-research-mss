@@ -43,8 +43,8 @@ splits:
 loader:
   sample_rate: 16000                    # every model: stereo 44.1 kHz -> mono (mean of L/R) -> 16 kHz, on the fly
   default_targets: [vocals, drums, bass, other]
-  seg: 1.0                              # seconds per training excerpt
-  length: 8000                          # training items per epoch (1000 steps at batch 8)
+  seg: 7.0                              # seconds per training excerpt (rounded down to the model hop; LRF: 875 blocks)
+  length: 32000                         # items per epoch when not given (train.py passes epoch_steps x batch_size)
   seed: 0                               # base seed of RemixDataset; runs use 0, 1, 2
   worker_threads: 1                     # torch threads per DataLoader worker (worker_init)
   resample:                             # torchaudio.functional.resample, 44.1 kHz -> sample_rate

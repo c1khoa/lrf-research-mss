@@ -73,7 +73,7 @@ Cả hai tập đều chưa có loader. Cần thêm vào `src/data/` (đường 
 |---|---|
 | Số bước | **20 000**. Đây là số các run hiện có đã dùng (`train_tab.ps1`), trong khi default của `train.py` là 30 000. Cần chốt một con số; xem mục 6. |
 | Batch | 8 |
-| Độ dài đoạn | 1.0 s (16 000 mẫu), `loader.seg`. Với LRF làm tròn theo hop (`multiple=128`) |
+| Độ dài đoạn | 7.0 s (112 000 mẫu), `loader.seg`, batch 32 (`train.batch_size`). Với LRF làm tròn theo hop (`multiple=128`). Các run cũ dùng 1 s × 8 |
 | Dữ liệu | `RemixDataset(split="train")`, 4 nguồn `[vocals, drums, bass, other]`, augmentation theo mục 1.2 |
 | Optimizer | Adam, lr 1e-3, cosine decay xuống 0.1× |
 | Grad clip | 5.0. Batch có gradient không hữu hạn thì bỏ qua. |

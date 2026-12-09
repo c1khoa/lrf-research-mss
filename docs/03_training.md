@@ -50,7 +50,7 @@ python src/report.py results/main results/baselines --out results/paper
   model      : lrf · 45,824 params · hop 128 · delay 64 samples
   device     : cuda
   data       : 86 train / 14 valid tracks · targets ['vocals', 'drums', 'bass', 'other']
-  excerpt    : 16000 samples (1.00 s) · batch 8
+  excerpt    : 112000 samples (7.00 s) · batch 32
   augment    : remix, gain[0.25, 1.25]
   schedule   : 20,000 steps = 20 epochs × 1000 · lr 0.001 → 0.0001 (cosine)
   validation : every epoch · 10 s chunks · best by vocals
@@ -77,7 +77,7 @@ Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của 
 | Mục | Giá trị | Ghi chú |
 |---|---|---|
 | Số bước | 20 000 = 20 epoch × 1000 bước | Mỗi epoch là một lần validation và lưu checkpoint |
-| Batch, đoạn | 8 × 1 s | Độ dài đoạn làm tròn theo `hop` của model |
+| Batch, đoạn | 32 × 7 s (224 s audio mỗi bước, khoảng 1 240 giờ cho 20k bước) | Độ dài đoạn làm tròn theo `hop` của model. Các run cũ: 8 × 1 s |
 | Optimizer | Adam, lr 1e-3, cosine giảm dần xuống 0.1× | lr tính lại ở mỗi bước, nên resume không lệch lịch |
 | Loss | L1 dạng sóng + Σ L1 biên độ STFT (256/512/1024, hop n/4) | Giống `train.py` cũ |
 | Bù độ trễ | Target được dịch đi `model.delay` mẫu | |
