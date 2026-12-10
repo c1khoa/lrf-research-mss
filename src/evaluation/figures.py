@@ -4,10 +4,10 @@ Used by the validation of src/training/trainer.py and by src/evaluate.py; settin
 One folder per track:
     overview.png          whole track, light: mixture STFT, trace change over time, trace vs stem energy;
                           the chosen segments are boxed
-    <a>-<b>s/stft.png     segment: mixture and every stem, reference (left) | estimate (right): STFT
+    <a>-<b>s/stft.png     segment: mixture and every stem, ground truth (left) | inference (right): STFT
     <a>-<b>s/wave.png     the same layout with waveforms
     <a>-<b>s/tau.png      segment (models with a trace): mixture STFT, then the trace change per band group
-                          and the energy strips of the reference stems, full width
+                          and the energy strips of the ground-truth stems, full width
     <a>-<b>s/tau_map.png  segment: heatmaps, relative to the init and change over time
     <a>-<b>s/audio/       segment wavs: mixture, ref_<stem>, est_<stem>
 Segments (figures.segments): fixed starts, plus the `auto` windows where the trace changes most.
@@ -121,7 +121,7 @@ class TrackFigure:
 
     def _versus(self, fig, cells, name, t, ref, targets, a, b, win, sharex):
         """Strips under the mixture STFT, same time axis: the trace change per band group (smoothed), then the RMS
-        envelope of every reference stem. cells: 1 + len(targets) cells of the main grid (one column, so the
+        envelope of every ground-truth stem. cells: 1 + len(targets) cells of the main grid (one column, so the
         strips line up with the STFT above). Returns the axes (top first)."""
         fr = float(t["frame_rate"])
         sa, sb = int(a * self.sr), int(b * self.sr)
@@ -147,7 +147,7 @@ class TrackFigure:
         ax.set_ylabel(f"log2 {name}\n/ median", fontsize="x-small")
         ax.legend(fontsize="xx-small", ncol=len(lines), loc="upper left", framealpha=0.85)
         ax.set_title(f"{name} change per band group (smoothed {self.smooth * 1000:.0f} ms) and energy of the "
-                     f"reference stems", fontsize="small", loc="left")
+                     f"ground-truth stems", fontsize="small", loc="left")
         axes = [ax]
         env = [self._envelope_db(ref[k, sa:sb], win, a) for k in range(len(targets))]
         top = max(float(e.max()) for _, e in env)
@@ -265,7 +265,7 @@ class TrackFigure:
         return f"{path}.{self.ext}"
 
     def stems(self, path, kind, mix, ref, est, targets, scores, a, b, peak, title):
-        """kind "stft" or "wave": mixture across the top, then one row per stem: reference | estimate."""
+        """kind "stft" or "wave": mixture across the top, then one row per stem: ground truth | inference."""
         sa, sb = int(a * self.sr), int(b * self.sr)
         lim = float(np.abs(np.concatenate([mix[None, sa:sb], ref[:, sa:sb], est[:, sa:sb]])).max()) or 1.0
         fig, gs = self._grid([True] + [False] * len(targets), 2)
@@ -280,11 +280,11 @@ class TrackFigure:
         panel(first, mix, "0.3")
         first.set_title("mixture", fontsize="small", loc="left")
         for k, s in enumerate(targets):
-            for j, (x, side) in enumerate([(ref[k], "reference"), (est[k], "estimate")]):
+            for j, (x, side) in enumerate([(ref[k], "ground truth"), (est[k], "inference")]):
                 ax = fig.add_subplot(gs[1 + k, j], sharex=first)
                 panel(ax, x, f"C{k}")
                 ax.set_title(f"{s} · {side}" + (f" · {scores[s]:.2f} dB (whole track)"
-                                                if side == "estimate" and scores and s in scores else ""),
+                                                if side == "inference" and scores and s in scores else ""),
                              fontsize="small", loc="left")
                 if k == len(targets) - 1:
                     ax.set_xlabel("time (s)", fontsize="x-small")
@@ -294,7 +294,7 @@ class TrackFigure:
 
     def tau(self, path, mix, ref, targets, trace, a, b, peak, title):
         """The figure to read, full width, per trace: mixture STFT, then the change per band group + the energy
-        strips of every reference stem (that block is as tall as the STFT, both panel_aspect)."""
+        strips of every ground-truth stem (that block is as tall as the STFT, both panel_aspect)."""
         sa, sb = int(a * self.sr), int(b * self.sr)
         traces = list(trace.items())
         h, n = self._panel_height([1.0], True), len(targets)
