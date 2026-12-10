@@ -41,7 +41,6 @@ from utils.runtime import RunLog, count_params, pick_device  # noqa: E402
 from utils.tracking import Tracker, flatten  # noqa: E402
 
 
-# ------------------------------------------------------------------------------------------------- models
 # every loader returns (info, run): info = model_info() fields; run(x (T,), trace) -> ((S, T) estimates, trace or None),
 # trace from the same stateful pass when asked for and the model supports it (src/evaluation/separate.py)
 def load_run(name, device, cfg, sr):
@@ -119,7 +118,6 @@ def make(spec, device, cfg, sr, targets):
     return load_pretrained(spec, device, cfg, sr, targets)
 
 
-# ----------------------------------------------------------------------------------------------- examples
 class Examples:
     """evaluate.examples: the same excerpt of a few tracks for every model, in results/<tag>/examples/<track>/."""
 
@@ -153,7 +151,6 @@ class Examples:
                      frame_rate=fr, start=self.start, **extra)
 
 
-# ------------------------------------------------------------------------------------------------- main
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0], epilog=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)

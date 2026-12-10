@@ -44,7 +44,6 @@ def num(v):
     return None if v in ("", None, "None") else float(v)
 
 
-# --------------------------------------------------------------------------------------------------- data
 class Results:
     """models.csv + per-track csv of one or more results/<tag>/ folders, grouped by seed."""
 
@@ -107,7 +106,6 @@ class Results:
                 "RTF": float(np.mean([float(self.info[s]["RTF"]) for s in specs])), "seeds": len(specs)}
 
 
-# ------------------------------------------------------------------------------------------------- tables
 def fmt(v, d):
     return "n/a" if v is None else f"{v:.{d}f}"
 
@@ -187,7 +185,6 @@ def latex(res, out, cfg, metric, d):
         f.write(f"% {metric} in dB, mean ± std over seeds; src/report.py\n" + "\n".join(lines) + "\n")
 
 
-# --------------------------------------------------------------------------------------------- statistics
 def holm(p):
     """Holm-Bonferroni adjusted p-values (NaN stays NaN)."""
     p = np.asarray(p, dtype=float)
@@ -242,7 +239,6 @@ def wilcoxon(res, out, cfg, log):
     return md + [""]
 
 
-# ------------------------------------------------------------------------------------------------ figures
 class Figures:
     def __init__(self, res, out, cfg):
         import matplotlib
@@ -406,7 +402,6 @@ class Figures:
         self.save(fig, f"trace_{track}_{file_name(spec)}_{label}")
 
 
-# --------------------------------------------------------------------------------------------------- main
 def build(dirs, out, cfg):
     os.makedirs(out, exist_ok=True)
     log = RunLog(out, int(need(cfg, "log.width")))

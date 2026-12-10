@@ -50,7 +50,6 @@ class TrackFigure:
         self.seg, self.starts, self.auto = float(seg["seconds"]), [float(s) for s in seg["starts"]], int(seg["auto"])
         self.audio = bool(seg["audio"])
 
-    # ------------------------------------------------------------------------------------------ helpers
     def _stft(self, x):
         X = torch.stft(torch.as_tensor(np.ascontiguousarray(x), dtype=torch.float32), self.n_fft, self.hop,
                        window=torch.hann_window(self.n_fft), return_complex=True)
@@ -190,7 +189,6 @@ class TrackFigure:
         widths = [1.0] * cols
         return self._figure([self._panel_height(widths, span) for span in spans], widths)
 
-    # ----------------------------------------------------------------------------------------- segments
     def segments(self, trace, dur):
         """[(a, b)] seconds: the fixed starts that fit in the track, then the `auto` windows (whole seconds, no
         overlap with earlier ones) with the largest mean |trace change| (first trace; skips block 0, run at init)."""
@@ -213,7 +211,6 @@ class TrackFigure:
                     out.append((float(s), float(s) + L))
         return out
 
-    # ------------------------------------------------------------------------------------------- figures
     def draw(self, folder, mix, ref, est, targets, trace=None, scores=None, title=""):
         """mix (T,), ref / est (S, T) numpy; trace = separate(..., trace=True)[1] or None;
         scores {target: dB} shown in the estimate titles. Returns the list of written files."""

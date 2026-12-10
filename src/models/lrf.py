@@ -189,7 +189,6 @@ class LRF(nn.Module):
                                   "freqs": self.omega * self.fs / (2 * math.pi),
                                   "frame_rate": self.fs / self.hop}},)
 
-    # ------------------------------------------------------------------------------- results tables / figures
     def macs_per_second(self):
         """Real multiply-accumulates per second of audio of the streaming form (per-sample recursion, as on a
         microcontroller; the FFT blocks of forward() compute the same thing). Counted: complex products as 4 MACs,
