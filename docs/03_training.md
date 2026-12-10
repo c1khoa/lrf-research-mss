@@ -120,7 +120,7 @@ Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của 
 ├── overview.png          cả bài: STFT mixture · heatmap τ change · dải τ theo nhóm band + năng lượng stem;
 │                         khung = các đoạn chi tiết
 └── <a>-<b>s/             mỗi đoạn figures.segments.seconds (10 s)
-    ├── stft.png          mixture + mỗi stem: reference (trái) | estimate (phải), STFT
+    ├── stft.png          mixture + mỗi stem: ground truth (trái) | inference (phải), STFT
     ├── wave.png          cùng bố cục, waveform
     ├── tau.png           (đọc chính) STFT mixture, dưới là dải τ theo nhóm band + dải năng lượng từng stem
     ├── tau_map.png       heatmap: τ / τ0 và τ change theo thời gian
@@ -128,7 +128,7 @@ Các số trong khung trên chỉ là ví dụ minh họa. Phần postfix của 
 ```
 
 - **Kích thước:** mọi panel rộng hết ảnh (`figures.width`, 16 inch) và có tỉ lệ ngang : dọc = `figures.panel_aspect` (mặc định 2:1; 4:3 là `1.333`), ảnh cao dần theo số panel. Trong `tau.png`, khối dải (τ + 4 stem) cao bằng một panel. Cỡ chữ `figures.font_size`.
-- **Số dB trên tiêu đề estimate** là điểm của **cả bài**, không phải riêng đoạn 10 s: khi validation là SDR toàn cục (như `valid.csv`), khi evaluate là cSDR (BSSEval, như `<model>.csv`).
+- **Số dB trên tiêu đề inference** là điểm của **cả bài**, không phải riêng đoạn 10 s: khi validation là SDR toàn cục (như `valid.csv`), khi evaluate là cSDR (BSSEval, như `<model>.csv`).
 - **Các đoạn:** `segments.starts` (cố định, mặc định 60 s, giống nhau mọi epoch để so sánh) cộng `segments.auto` đoạn (mặc định 1) nơi τ thay đổi nhiều nhất, không chồng lên nhau. Đoạn tự chọn chỉ dùng để khám phá; hình cho paper nên dùng đoạn cố định.
 - **Các panel τ:**
 
