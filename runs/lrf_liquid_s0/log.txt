@@ -1,0 +1,46 @@
+  mlflow: new run b77dfeb6fdf94e7381fef91b7d7c6289 · lrf-mss · https://dagshub.com/c1khoa/LRF-Research-MSS.mlflow
+── run lrf_liquid_s0 ───────────────────────────────────────────────────────────
+  model      : lrf · 45,824 params · hop 128 · delay 64 samples
+  device     : cuda
+  data       : 86 train / 14 valid tracks · targets ['vocals', 'drums', 'bass', 'other']
+  excerpt    : 96000 samples (6.00 s) · batch 8
+  augment    : remix, gain[0.25, 1.25]
+  schedule   : 20,000 steps = 20 epochs × 1000 · lr 0.001 → 0.0001 (cosine)
+  validation : every epoch · 10 s chunks · best by vocals
+  figures    : every 1 epoch(s) · 2 tracks · at the end all 14 tracks with best.pt
+  seed       : 0
+  output     : /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0
+  mlflow     : lrf-mss · run b77dfeb6fdf94e7381fef91b7d7c6289 · https://dagshub.com/c1khoa/LRF-Research-MSS.mlflow
+────────────────────────────────────────────────────────────────────────────────
+epoch  1/20 · step 1,000/20,000 · 5.33 s/step · elapsed 1h30m · ETA 28h47m
+  train │ loss 0.3886 │ wave 0.0255 │ stft 0.3631 │ grad 0.17 │ skipped 0
+  valid │ vocals   0.86 dB │ drums   1.11 dB │ bass   0.44 dB │ other   0.39 dB │ mixture  11.23 dB │ 124 s  ★ best vocals
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_001 │ 98 s
+epoch  2/20 · step 2,000/20,000 · 4.90 s/step · elapsed 2h56m · ETA 26h25m
+  train │ loss 0.3570 │ wave 0.0239 │ stft 0.3331 │ grad 0.39 │ skipped 0
+  valid │ vocals   2.15 dB │ drums   1.53 dB │ bass   1.30 dB │ other   1.36 dB │ mixture  10.89 dB │ 73 s  ★ best vocals (+1.28)
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_002 │ 97 s
+epoch  3/20 · step 3,000/20,000 · 4.81 s/step · elapsed 4h19m · ETA 24h30m
+  train │ loss 0.3333 │ wave 0.0227 │ stft 0.3106 │ grad 0.44 │ skipped 0
+  valid │ vocals   2.22 dB │ drums   1.94 dB │ bass   1.40 dB │ other   1.41 dB │ mixture  11.53 dB │ 72 s  ★ best vocals (+0.08)
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_003 │ 96 s
+epoch  4/20 · step 4,000/20,000 · 4.79 s/step · elapsed 5h42m · ETA 22h51m
+  train │ loss 0.3232 │ wave 0.0219 │ stft 0.3013 │ grad 0.48 │ skipped 0
+  valid │ vocals   2.83 dB │ drums   2.32 dB │ bass   1.81 dB │ other   1.65 dB │ mixture  12.63 dB │ 69 s  ★ best vocals (+0.60)
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_004 │ 95 s
+epoch  5/20 · step 5,000/20,000 · 4.85 s/step · elapsed 7h08m · ETA 21h25m
+  train │ loss 0.3125 │ wave 0.0213 │ stft 0.2912 │ grad 0.49 │ skipped 0
+  valid │ vocals   2.55 dB │ drums   2.53 dB │ bass   1.70 dB │ other   1.55 dB │ mixture  13.60 dB │ 68 s
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_005 │ 95 s
+epoch  6/20 · step 6,000/20,000 · 4.76 s/step · elapsed 8h30m · ETA 19h51m
+  train │ loss 0.3044 │ wave 0.0207 │ stft 0.2837 │ grad 0.53 │ skipped 0
+  valid │ vocals   2.96 dB │ drums   2.82 dB │ bass   1.78 dB │ other   1.80 dB │ mixture  14.14 dB │ 69 s  ★ best vocals (+0.13)
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_006 │ 95 s
+epoch  7/20 · step 7,000/20,000 · 4.80 s/step · elapsed 9h53m · ETA 18h22m
+  train │ loss 0.3086 │ wave 0.0211 │ stft 0.2875 │ grad 0.62 │ skipped 0
+  valid │ vocals   2.56 dB │ drums   2.94 dB │ bass   1.83 dB │ other   1.41 dB │ mixture  14.38 dB │ 69 s
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_007 │ 96 s
+epoch  8/20 · step 8,000/20,000 · 4.78 s/step · elapsed 11h16m · ETA 16h54m
+  train │ loss 0.3005 │ wave 0.0204 │ stft 0.2801 │ grad 0.55 │ skipped 0
+  valid │ vocals   3.06 dB │ drums   3.00 dB │ bass   1.92 dB │ other   1.81 dB │ mixture  14.87 dB │ 69 s  ★ best vocals (+0.10)
+  figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_008 │ 96 s
