@@ -29,7 +29,7 @@ results/**/*.pt
 results/**/*.pth
 
 # Model weights and audio anywhere in the repo
-*.pt
+# *.pt
 *.pth
 *.ckpt
 *.safetensors
