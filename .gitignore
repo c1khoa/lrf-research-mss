@@ -17,8 +17,6 @@ musdb18xl/
 # ---------------------------------------------------------------------------
 checkpoints/*
 !checkpoints/.gitkeep
-runs/*
-!runs/.gitkeep
 outputs/*
 !outputs/.gitkeep
 
