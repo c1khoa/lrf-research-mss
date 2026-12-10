@@ -214,7 +214,7 @@ def main(argv=None):
             if draw:
                 figure.draw(os.path.join(out, "tracks", file_name(spec), track), r.sum(0), r, e, targets, trace,
                             {t: float(m["cSDR"][k]) for k, t in enumerate(targets)},
-                            f"{spec} · {track} · {need(cfg, 'evaluate.split')} · stateful pass, cSDR per estimate")
+                            f"{spec} · {track} · {need(cfg, 'evaluate.split')} · stateful pass, cSDR per inference")
                 n_fig += 1
             bar.set_postfix_str(f"{targets[0]} cSDR {rows[-len(targets)]['cSDR']:.2f}")
         for row in rows:
