@@ -188,7 +188,7 @@ class Trainer:
                 (separate(self.model, mix, self.device), None)
             scores = {t: sdr(est[k], ref[k], self.sdr_eps) for k, t in enumerate(self.targets)}
             self.figure.draw(os.path.join(out, name), mix.numpy(), ref.numpy(), est.numpy(), self.targets, tr,
-                             scores, f"{os.path.basename(self.dir)} · {label} · {name} · stateful pass, SDR per estimate")
+                             scores, f"{os.path.basename(self.dir)} · {label} · {name} · stateful pass, SDR per inference")
         self.model.train()
         return out
 
