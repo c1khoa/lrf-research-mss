@@ -44,3 +44,19 @@ epoch  8/20 · step 8,000/20,000 · 4.78 s/step · elapsed 11h16m · ETA 16h54m
   train │ loss 0.3005 │ wave 0.0204 │ stft 0.2801 │ grad 0.55 │ skipped 0
   valid │ vocals   3.06 dB │ drums   3.00 dB │ bass   1.92 dB │ other   1.81 dB │ mixture  14.87 dB │ 69 s  ★ best vocals (+0.10)
   figs  │ 2 tracks → /kaggle/working/lrf-research-mss/runs/lrf_liquid_s0/figures/epoch_008 │ 96 s
+  mlflow: MLFLOW_TRACKING_USERNAME / MLFLOW_TRACKING_PASSWORD not set, tracking off for this run (results are on disk)
+resumed from /Users/hopee/Desktop/NoteResearch/Journal/project/runs/lrf_liquid_s0/last.pt: step 13000, epoch 13, best vocals 3.09 dB
+overrides on resume: run.seed=0
+── run lrf_liquid_s0 ───────────────────────────────────────────────────────────
+  model      : lrf · 45,824 params · hop 128 · delay 64 samples
+  device     : cpu
+  data       : 86 train / 14 valid tracks · targets ['vocals', 'drums', 'bass', 'other']
+  excerpt    : 96000 samples (6.00 s) · batch 8
+  augment    : remix, gain[0.25, 1.25]
+  schedule   : 20,000 steps = 20 epochs × 1000 · lr 0.001 → 0.0001 (cosine)
+  validation : every epoch · 10 s chunks · best by vocals
+  figures    : every 1 epoch(s) · 2 tracks · at the end all 14 tracks with best.pt
+  seed       : 0
+  output     : /Users/hopee/Desktop/NoteResearch/Journal/project/runs/lrf_liquid_s0
+  mlflow     : off
+────────────────────────────────────────────────────────────────────────────────

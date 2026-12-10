@@ -2,28 +2,28 @@ dataset:
   name: musdb18hq
   root: /kaggle/input/datasets/anhkhoacs/musicdb18-hq/musdb18hq
   stems:
-  - vocals
-  - drums
-  - bass
-  - other
+    - vocals
+    - drums
+    - bass
+    - other
   groups:
     vocals:
-    - vocals
+      - vocals
     drums:
-    - drums
+      - drums
     bass:
-    - bass
+      - bass
     other:
-    - other
+      - other
     accompaniment:
-    - drums
-    - bass
-    - other
+      - drums
+      - bass
+      - other
 splits:
   names:
-  - train
-  - valid
-  - test
+    - train
+    - valid
+    - test
   folders:
     train: train
     valid: val
@@ -33,27 +33,27 @@ splits:
     valid: 14
     test: 50
   valid_tracks:
-  - Actions - One Minute Smile
-  - Clara Berry And Wooldog - Waltz For My Victims
-  - Johnny Lokke - Promises & Lies
-  - Patrick Talbot - A Reason To Leave
-  - Triviul - Angelsaint
-  - Alexander Ross - Goodbye Bolero
-  - Fergessen - Nos Palpitants
-  - Leaf - Summerghost
-  - Skelpolu - Human Mistakes
-  - Young Griffo - Pennies
-  - ANiMAL - Rockshow
-  - James May - On The Line
-  - Meaxic - Take A Step
-  - Traffic Experiment - Sirens
+    - Actions - One Minute Smile
+    - Clara Berry And Wooldog - Waltz For My Victims
+    - Johnny Lokke - Promises & Lies
+    - Patrick Talbot - A Reason To Leave
+    - Triviul - Angelsaint
+    - Alexander Ross - Goodbye Bolero
+    - Fergessen - Nos Palpitants
+    - Leaf - Summerghost
+    - Skelpolu - Human Mistakes
+    - Young Griffo - Pennies
+    - ANiMAL - Rockshow
+    - James May - On The Line
+    - Meaxic - Take A Step
+    - Traffic Experiment - Sirens
 loader:
   sample_rate: 16000
   default_targets:
-  - vocals
-  - drums
-  - bass
-  - other
+    - vocals
+    - drums
+    - bass
+    - other
   seg: 6.0
   length: 8000
   seed: 0
@@ -64,34 +64,34 @@ loader:
 augment:
   remix: true
   gain:
-  - 0.25
-  - 1.25
+    - 0.25
+    - 1.25
   downmix: 0.0
   flip: 0.0
   speed:
     p: 0.0
     range:
-    - 0.94
-    - 1.06
+      - 0.94
+      - 1.06
     snap_hz: 100
     pad: 64
   dropout:
     p: 0.0
     stems:
-    - vocals
-    - drums
-    - bass
-    - other
+      - vocals
+      - drums
+      - bass
+      - other
 run:
   out: runs
   device: auto
   seed: 0
 dataloader:
   targets:
-  - vocals
-  - drums
-  - bass
-  - other
+    - vocals
+    - drums
+    - bass
+    - other
   num_workers: 4
   persistent_workers: true
   prefetch_factor: 2
@@ -104,8 +104,8 @@ train:
 optim:
   lr: 0.001
   betas:
-  - 0.9
-  - 0.999
+    - 0.9
+    - 0.999
   eps: 1.0e-08
   weight_decay: 0.0
   lr_floor: 0.1
@@ -113,9 +113,9 @@ loss:
   wave_l1: 1.0
   stft_l1: 1.0
   stft_n_fft:
-  - 256
-  - 512
-  - 1024
+    - 256
+    - 512
+    - 1024
   stft_hop_div: 4
 eval:
   split: valid
@@ -127,8 +127,8 @@ eval:
   figures:
     every: 1
     tracks:
-    - ANiMAL-Rockshow
-    - Actions-One_Minute_Smile
+      - ANiMAL-Rockshow
+      - Actions-One_Minute_Smile
     final: true
 figures:
   format: png
@@ -143,18 +143,18 @@ figures:
   trace_percentile: 99.0
   tau:
     band_groups_hz:
-    - 300.0
-    - 2000.0
+      - 300.0
+      - 2000.0
     group_colors:
-    - black
-    - tab:purple
-    - tab:brown
+      - black
+      - tab:purple
+      - tab:brown
     smooth_ms: 50
     strip_height: 2.0
   segments:
     seconds: 10.0
     starts:
-    - 60.0
+      - 60.0
     auto: 1
     audio: true
   spec:
@@ -167,13 +167,13 @@ mlflow:
   require_credentials: true
   experiment: lrf-mss
   upload_ext:
-  - .png
-  - .pdf
-  - .csv
-  - .md
-  - .tex
-  - .txt
-  - .yaml
+    - .png
+    - .pdf
+    - .csv
+    - .md
+    - .tex
+    - .txt
+    - .yaml
   checkpoints: true
 log:
   every: 50

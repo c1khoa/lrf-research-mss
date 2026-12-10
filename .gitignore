@@ -5,6 +5,8 @@ data/**
 !data/musdb18hq/README.md
 !data/musdb18hq/track_names.csv
 
+videos/
+
 # Datasets used only for evaluation (MoisesDB, MUSDB18-XL), if placed elsewhere
 moisesdb/
 musdb18xl/
