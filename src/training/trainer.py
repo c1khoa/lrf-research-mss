@@ -103,7 +103,6 @@ class Trainer:
         self.bar_width = int(need(cfg, "log.bar_width"))
         self.step, self.epoch, self.best, self.dumps = 0, 0, -math.inf, 0
 
-    # ---------------------------------------------------------------------------------------- checkpoints
     def _state(self):
         return {"step": self.step, "epoch": self.epoch, "best": self.best, "dumps": self.dumps,
                 "model": self.model.state_dict(), "optim": self.opt.state_dict(), "config": self.cfg,
@@ -115,7 +114,8 @@ class Trainer:
         os.replace(path + ".tmp", path)  # never leaves a half-written checkpoint behind
 
     def resume(self, path):
-        ck = torch.load(path, map_location=self.device, weights_only=False)
+        # load on the CPU: load_state_dict copies to the model / optimizer device; the RNG state must stay on the CPU
+        ck = torch.load(path, map_location="cpu", weights_only=False)
         self.model.load_state_dict(ck["model"])
         self.opt.load_state_dict(ck["optim"])
         self.step, self.epoch, self.best, self.dumps = ck["step"], ck["epoch"], ck["best"], ck["dumps"]
@@ -124,7 +124,6 @@ class Trainer:
         random.setstate(ck["rng"]["python"])
         self.log.info(f"resumed from {path}: step {self.step}, epoch {self.epoch}, best {self.select} {self.best:.2f} dB")
 
-    # ------------------------------------------------------------------------------------------- training
     def lr_at(self, step):
         """Cosine decay from lr to lr_floor * lr over the run (same schedule for every run: fair ablations)."""
         f = self.lr_floor
@@ -157,7 +156,6 @@ class Trainer:
             torch.save({"targets": targets.cpu(), "model": self.model.state_dict(), "step": self.step},
                        os.path.join(self.dir, f"nonfinite_{self.dumps}.pt"))
 
-    # ----------------------------------------------------------------------------------------- validation
     @torch.no_grad()
     def validate(self):
         """Mean global SDR per target over the validation tracks, plus `mixture`: the sum of the estimates
@@ -192,7 +190,6 @@ class Trainer:
         self.model.train()
         return out
 
-    # ---------------------------------------------------------------------------------------------- run
     def header(self):
         self.log.rule(f"run {os.path.basename(self.dir)}")
         self.log.table([
