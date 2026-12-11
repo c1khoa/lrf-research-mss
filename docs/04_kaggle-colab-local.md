@@ -21,7 +21,9 @@ Mỗi lần chạy, script làm theo thứ tự:
 `docs/kaggle.ipynb` và `docs/colab.ipynb` là hai notebook nội bộ, **đã ghi sẵn token** DagsHub (và Kaggle key cho Colab) nên không cần cài Secrets. Cả hai nằm trong `.gitignore` (`docs/*.ipynb`) nên không bao giờ bị push. **Đừng gỡ dòng đó khỏi `.gitignore`**, vì repo GitHub đang public. Cũng đừng Share/Publish notebook có token trên Kaggle hay Colab.
 
 Mỗi notebook có **2 cell**:
-- **Cell 1 (setup):** đặt token, `git clone` (hoặc `git pull`), rồi `run.sh --setup-only`: cài package, lấy dataset (Colab: tải từ Kaggle lần đầu), in đường dẫn dataset và danh sách experiment MLflow để kiểm tra. Không cần sửa gì.
+- **Cell 1 (setup):** đặt token, `git clone` (hoặc `git pull`), rồi script setup riêng của nền tảng: `script/setup_colab.sh` (cài package, kiểm tra GPU, tải MUSDB18-HQ từ Kaggle và giải nén vào `/content/musdb18hq` ở session đầu, giống notebook cũ) hoặc `script/setup_kaggle.sh` (cài package, kiểm tra GPU, tìm dataset trong `/kaggle/input`). Cuối Cell 1 in đường dẫn dataset, nội dung (`test train val`), dung lượng và danh sách experiment MLflow. Không cần sửa gì.
+- Cell 2 luôn ghi rõ `--platform colab` hoặc `--platform kaggle` (Colab cũng có thư mục `/kaggle`, nên không để script tự đoán) và `--name`.
+- Thấy `NO GPU` thì đổi runtime sang GPU (Colab: Runtime → Change runtime type) trước khi train.
 - **Cell 2 (train):** lệnh `run.sh`. Chỉ sửa cell này (`--model`, `--seed`, `--name`, `-- --set ...`).
 
 Mỗi session chạy cả hai cell. Muốn chạy run khác trong cùng session thì chỉ cần sửa và chạy lại Cell 2.
@@ -33,11 +35,11 @@ import os
 os.environ["DAGSHUB_USER"] = "c1khoa"
 os.environ["DAGSHUB_TOKEN"] = "<token DagsHub>"        # notebook nội bộ đã có sẵn giá trị
 !git clone -q https://github.com/c1khoa/lrf-research-mss.git /kaggle/working/lrf-research-mss || git -C /kaggle/working/lrf-research-mss pull -q
-!bash /kaggle/working/lrf-research-mss/script/run.sh --setup-only
+!bash /kaggle/working/lrf-research-mss/script/setup_kaggle.sh
 ```
 
 ```python
-!bash /kaggle/working/lrf-research-mss/script/run.sh --model lrf_fixed --seed 1
+!bash /kaggle/working/lrf-research-mss/script/run.sh --platform kaggle --model lrf_fixed --seed 1 --name lrf_fixed_s1
 ```
 
 **Colab.** Chọn runtime GPU. Lần đầu Cell 1 mất thêm vài phút để tải và giải nén dữ liệu vào `/content/musdb18hq` (giống notebook cũ; script nhận cả `/content/musdb18hq` lẫn `/content/musdb18hq/musdb18hq`). Cuối Cell 1 phải thấy dòng `data: ...` có `train val test` và `mlflow experiments: [...]`:
@@ -49,11 +51,11 @@ os.environ["DAGSHUB_TOKEN"] = "<token DagsHub>"
 os.environ["KAGGLE_USERNAME"] = "<user Kaggle>"
 os.environ["KAGGLE_KEY"] = "<key Kaggle>"              # hoặc KAGGLE_API_TOKEN với token kiểu mới (KGAT_...)
 !git clone -q https://github.com/c1khoa/lrf-research-mss.git /content/lrf-research-mss || git -C /content/lrf-research-mss pull -q
-!bash /content/lrf-research-mss/script/run.sh --setup-only
+!bash /content/lrf-research-mss/script/setup_colab.sh
 ```
 
 ```python
-!bash /content/lrf-research-mss/script/run.sh --model lrf_fixed --seed 1
+!bash /content/lrf-research-mss/script/run.sh --platform colab --model lrf_fixed --seed 1 --name lrf_fixed_s1
 ```
 
 Muốn dùng Secrets thay vì ghi token: Kaggle dùng `UserSecretsClient().get_secret("DAGSHUB_TOKEN")`, Colab dùng `google.colab.userdata.get(...)`, gán vào đúng các biến môi trường ở trên.
