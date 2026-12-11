@@ -8,6 +8,7 @@ from torch.utils.data import DataLoader
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "src"))
 from data.dataset import RemixDataset, TrackDataset, worker_init  # noqa: E402
+from utils.config import load_config, need  # noqa: E402
 
 STEMS4 = ["vocals", "drums", "bass", "other"]
 OFF = {"remix": False, "gain": None}  # no augmentation at all
@@ -27,9 +28,11 @@ def full():
 def test_splits_and_shapes():
     assert [len(RemixDataset(split=s, length=1).tracks) for s in ("train", "valid")] == [86, 14]
     assert len(TrackDataset(split="test")) == 50
-    assert tuple(ds()[0].shape) == (4, 16000)
+    cfg = load_config("musdb")
+    L = int(float(need(cfg, "loader.seg")) * int(need(cfg, "loader.sample_rate")))   # excerpt length from the config
+    assert tuple(ds()[0].shape) == (4, L)
     two = RemixDataset(split="valid", targets=["vocals", "accompaniment"], length=2)
-    assert tuple(two[0].shape) == (2, 16000)
+    assert tuple(two[0].shape) == (2, L)
     with pytest.raises(AssertionError):
         RemixDataset(split="valid", targets=["vocals", "drums"])
 
