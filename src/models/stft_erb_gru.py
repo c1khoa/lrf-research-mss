@@ -44,6 +44,12 @@ def hat_basis(centres, freqs):
 
 @register("stft_erb_gru")
 class StftErbGru(nn.Module):
+    # Frames per cuDNN GRU call. cuDNN refuses very long sequences (CUDNN_STATUS_NOT_SUPPORTED on whole tracks,
+    # ~40k-70k frames); the GRU runs block by block with its state carried over, which gives the same output.
+    # An implementation limit, not a hyperparameter (docs/02: it cannot change any result), so it is not in yaml
+    # and old runs' configs still load.
+    GRU_CHUNK = 16384
+
     def __init__(self, *, S, fs, win, hop, K, fmin, fmax, erb, nh, energy_div, eps):
         super().__init__()
         assert win > hop and win % hop == 0, f"win {win} must be a multiple of hop {hop} (and larger)"
@@ -104,7 +110,11 @@ class StftErbGru(nn.Module):
 
         P = X.real.square() + X.imag.square()
         e = torch.log(P @ self.A.T / self.pnorm + self.eps) / self.energy_div   # (B, F, K)
-        hs, h = self.gru(e, h)
+        hs = []
+        for i in range(0, e.shape[1], self.GRU_CHUNK):
+            o, h = self.gru(e[:, i:i + self.GRU_CHUNK].contiguous(), h)
+            hs.append(o)
+        hs = torch.cat(hs, 1)
         g = self.mask(hs).view(B, -1, self.S, self.K).softmax(2)            # (B, F, S, K)
         G = g @ self.Wsyn.T                                                 # (B, F, S, nb), sums to 1 over S
 

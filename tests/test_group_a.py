@@ -77,6 +77,17 @@ def test_stft_sources_sum_to_delayed_input():
     assert torch.allclose(m.Wsyn.sum(1), torch.ones(m.nb)) and torch.allclose(m.A.sum(1), torch.ones(m.K))
 
 
+def test_stft_gru_chunks_equal_one_pass():
+    """Long tracks run the GRU block by block (cuDNN limit); the output must not change."""
+    m = make("stft_erb_gru")
+    torch.nn.init.normal_(m.mask.weight, std=1.0)
+    x = torch.randn(1, m.hop * 50)
+    with torch.no_grad():
+        one = m(x)[0]
+        m.GRU_CHUNK = 7                                                 # 50 frames -> 8 blocks, last one short
+        assert torch.allclose(m(x)[0], one, atol=1e-6)
+
+
 def test_stft_trace():
     m = make("stft_erb_gru")
     x = torch.randn(1, m.hop * 20)
