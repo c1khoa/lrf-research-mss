@@ -181,7 +181,7 @@ Mọi thứ vẫn ghi ra đĩa như trên; MLflow là bản sao để xem trên 
   Header in `mlflow : off` khi đã tắt.
 - **Gói:** `mlflow-skinny` (chỉ client) nằm trong dependencies chính. Muốn xem UI ở local thì cài thêm `mlflow` đầy đủ.
 - **Chạy offline:** `--set mlflow.enabled=false`, hoặc `--set mlflow.tracking_uri=mlruns` để ghi ra thư mục `mlruns/` ở local (code tự bật `MLFLOW_ALLOW_FILE_STORE`, vì MLflow 3 mặc định từ chối kho dạng thư mục).
-- **Trên Kaggle:** các cell đầy đủ ở `docs/04_kaggle.md`.
+- **Trên Kaggle:** các cell đầy đủ ở `docs/04_kaggle-colab-local.md`.
 - **Kiểm tra kết nối:** chạy lệnh "chạy thử vài phút" ở đầu file. Dòng `mlflow` trong header phải có run id, và run `smoke` xuất hiện ở tab Experiments của repo DagsHub.
 - **Experiment:** một experiment chung `lrf-mss`; lọc theo tag `kind` (`train` / `report`), `model`, `seed`, `run`.
 
@@ -198,14 +198,24 @@ Mọi thứ vẫn ghi ra đĩa như trên; MLflow là bản sao để xem trên 
 
 ## Các model hiện có
 
-| `--model` | Config | Model | Tham số (4 nguồn) |
-|---|---|---|---|
-| `lrf` | `configs/lrf.yaml` | **A4 LRF liquid**: CfC chỉnh cả mask lẫn τ | 45,824 |
-| `lrf_fixed` | `configs/lrf_fixed.yaml` (`inherit: lrf`, `liquid: false`) | **A3 LRF fixed**: τ giữ ở giá trị khởi tạo vật lý | 45,824 |
+| `--model` | Config | Model | Tham số (4 nguồn) | Độ trễ | MMAC/s |
+|---|---|---|---|---|---|
+| `stft_erb_gru` | `configs/stft_erb_gru.yaml` | **A1 STFT-ERB+GRU**: STFT sqrt-Hann 192/96, 64 dải ERB, GRU 64, gain nội suy về bin, giữ pha mixture | 41,600 | 12 ms | 9.73 |
+| `stft_erb_gru_w256` | `configs/stft_erb_gru_w256.yaml` (`inherit: stft_erb_gru`) | A1 biến thể: cửa sổ 256 / hop 128 (cùng tốc độ điều khiển với LRF) | 41,600 | 16 ms | 8.16 |
+| `gammatone_gru` | `configs/gammatone_gru.yaml` (`inherit: lrf_fixed`, `ctrl: gru`) | **A2 Gammatone+GRU**: A3 với `nn.GRUCell` thay CfC | 45,888 (41,728 dùng thật) | 12 ms | 36.86 |
+| `lrf_fixed` | `configs/lrf_fixed.yaml` (`inherit: lrf`, `liquid: false`) | **A3 LRF fixed**: τ giữ ở giá trị khởi tạo vật lý | 45,824 (41,664 dùng thật) | 12 ms | 36.86 |
+| `lrf` | `configs/lrf.yaml` | **A4 LRF liquid**: CfC chỉnh cả mask lẫn τ | 45,824 | 12 ms | 37.38 |
+| `lrf_if` | `configs/lrf_if.yaml` (`inherit: lrf`, `ifeat: true`) | **A5 LRF liquid + IF** | 49,920 | 12 ms | 41.99 |
+| `convtasnet_tiny` | `configs/convtasnet_tiny.yaml` | **A6 Conv-TasNet-tiny causal**: N 64, L 16, B 32, H 40, P 3, X 4, R 2, cLN, mask softmax | 46,833 | 1 ms | 94.59 |
+| `lrf_static` | `configs/lrf_static.yaml` (`inherit: lrf_fixed`, `learn_tau0: true`) | **AB1** τ học được nhưng tĩnh theo thời gian | 45,888 | 12 ms | 36.86 |
 
-- Code ở `src/models/lrf.py`, test ở `tests/test_lrf.py`. Test kiểm tra: streaming khớp offline, tính causal, ổn định khi τ biến động mạnh, các nguồn cộng lại bằng output của filterbank, đệ quy theo khối khớp vòng lặp từng mẫu, filterbank tái tạo được tín hiệu lúc khởi tạo, smooth và ifeat. Ngoài ra **output khớp từng mẫu với `proposal/Newpaper/lrf/model.py` cũ** khi dùng cùng trọng số, cho cả A3 lẫn A4.
+- "Dùng thật": khi `liquid: false`, head `dtau` (4,160 tham số) vẫn tồn tại nhưng không nhận gradient. A1 và A2 có cùng bộ điều khiển (GRU 64 + head mask), nên Q1 chỉ khác phần front end.
+- A6 có receptive field 496 mẫu (31 ms): đây là đặc điểm của Conv-TasNet ở ngân sách này, cần ghi rõ trong bài. Code tự viết (không dùng Asteroid) để streaming có state như LRF; cLN giữ tổng tích lũy trong state.
+- Mọi ablation của `docs/00` mục 5 chạy bằng `--set model.<key>=...` trên `lrf` (`order`, `K`, `hop`, `delay`, `tau_range`, `nh`, `ctrl`), riêng AB1 dùng `--model lrf_static`. Lệnh copy sẵn ở `docs/05`.
+- Test cho các model mới ở `tests/test_group_a.py`: streaming khớp offline, causal, gradient hữu hạn trên im lặng, số MAC và state, A1 cộng các nguồn ra đúng input trễ `delay` mẫu, A1 và A2 dùng cùng bộ điều khiển, τ của `lrf_static` học được nhưng không đổi theo thời gian.
+- LRF (A2–A5, AB1): code ở `src/models/lrf.py`, test ở `tests/test_lrf.py`. Test kiểm tra: streaming khớp offline, tính causal, ổn định khi τ biến động mạnh, các nguồn cộng lại bằng output của filterbank, đệ quy theo khối khớp vòng lặp từng mẫu, filterbank tái tạo được tín hiệu lúc khởi tạo, smooth và ifeat. Ngoài ra **output khớp từng mẫu với `proposal/Newpaper/lrf/model.py` cũ** khi dùng cùng trọng số, cho cả A3 lẫn A4.
 - Với 2 nguồn (`--set dataloader.targets=[vocals,accompaniment]`), model có 37,504 tham số, đúng bằng các run cũ. Chênh lệch +8,320 ở bản 4 nguồn nằm hết ở lớp mask (`nh × S × K`).
-- A5 (LRF + IF) là `--set model.ifeat=true`. Có thể tạo thêm `configs/lrf_if.yaml` với `inherit: lrf` khi bắt đầu chạy P2.
+- A5 (LRF + IF) là `--model lrf_if`, tương đương `--model lrf --set model.ifeat=true`.
 - Chạy thử trên Mac (CPU, i7-9750H): khoảng 3–5 s/bước, validation khoảng 50–75 s mỗi bài (đoạn 10 s). Trên GTX 1650, code cũ chạy khoảng 0.9–2 s/bước.
 
 ## Thêm một model

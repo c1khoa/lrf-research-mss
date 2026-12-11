@@ -1,6 +1,6 @@
 # Kế hoạch thực nghiệm LRF: model, cấu hình, lịch train
 
-> Cập nhật: 08/12/2026. Nguồn: proposal `LRF_proposal (3).pdf` và code model cũ ở `proposal/Newpaper/lrf/`. Phần dữ liệu đã chuyển sang `project/src/data/` (`docs/01`). Mọi tham số tuân theo `docs/02` (chỉ nằm trong `configs/*.yaml`).
+> Cập nhật: 11/12/2026 (nhóm A và ablation đã có code). Nguồn: proposal `LRF_proposal (3).pdf` và code model cũ ở `proposal/Newpaper/lrf/`. Phần dữ liệu đã chuyển sang `project/src/data/` (`docs/01`). Mọi tham số tuân theo `docs/02` (chỉ nằm trong `configs/*.yaml`).
 > Các thông số mang nhãn ⚠️ được lấy từ trí nhớ, chưa đối chiếu với repo gốc. Cần kiểm tra trước khi chạy.
 
 ---
@@ -82,42 +82,43 @@ Cả hai tập đều chưa có loader. Cần thêm vào `src/data/` (đường 
 | Chọn checkpoint | Vocals SDR tốt nhất trên tập valid (14 bài), eval mỗi 1000 bước |
 | Seed | 3 seed (0, 1, 2), truyền vào cả `RemixDataset(seed=...)` lẫn `torch`/`numpy` của trainer |
 
-### A1. STFT-ERB+GRU, kiểu RNNoise (cần viết mới)
+### A1. STFT-ERB+GRU, kiểu RNNoise ✅ `--model stft_erb_gru`
 | Mục | Giá trị |
 |---|---|
 | Phân tích | STFT, cửa sổ sqrt-Hann **192 mẫu (12 ms), hop 96 (6 ms)**, cho độ trễ khoảng 12 ms bằng LRF |
-| Biến thể phụ | Cửa sổ 256 (16 ms) / hop 128 (8 ms): cùng tốc độ điều khiển với LRF |
+| Biến thể phụ | Cửa sổ 256 (16 ms) / hop 128 (8 ms): cùng tốc độ điều khiển với LRF. `--model stft_erb_gru_w256` |
 | Đặc trưng | 64 dải ERB tam giác, 40 Hz–7.6 kHz (giống LRF), lấy log năng lượng |
 | Mạng | GRU 1 lớp, hidden 64 |
-| Đầu ra | Linear 64 → 2×64, softmax theo nguồn, nên tổng các nguồn bằng mixture |
+| Đầu ra | Linear 64 → S×64 (S = 4 nguồn), softmax theo nguồn, nên tổng các nguồn bằng mixture |
 | Tổng hợp | Nội suy gain từ dải ERB về bin STFT, giữ pha của mixture, iSTFT bằng overlap-add |
-| Tham số | Khoảng 33–42k. Chỉnh hidden để khớp ~37.5k. |
+| Tham số | **41,600** (4 nguồn, hidden 64). Giữ hidden 64 = đúng bộ điều khiển của A2 (A2 dùng thật 41,728), nên Q1 chỉ khác front end. Dải thấp hẹp hơn khoảng cách bin (83 Hz ở cửa sổ 192) không chứa bin nào: đặc trưng của chúng là công suất nội suy tại tâm dải. |
+| Code | `src/models/stft_erb_gru.py`, `configs/stft_erb_gru.yaml`. Độ trễ = cửa sổ = 192 mẫu (12 ms), 9.73 MMAC/s |
 
-### A2. Gammatone+GRU (thêm tùy chọn vào `model.py`)
-- Giống LRF fixed hoàn toàn (`liquid=False`), chỉ thay `CfC` bằng `nn.GRUCell(K, nh)`.
-- Thêm cờ `--ctrl {cfc,gru}` vào `train.py`.
+### A2. Gammatone+GRU ✅ `--model gammatone_gru`
+- Giống LRF fixed hoàn toàn (`liquid=False`), chỉ thay `CfC` bằng `nn.GRUCell(K, nh)`: `model.ctrl: gru` (`configs/gammatone_gru.yaml`, `inherit: lrf_fixed`).
+- 45,888 tham số (4 nguồn), 41,728 dùng thật (head `dtau` không dùng khi `liquid=False`).
 
-### A3. LRF fixed (đã có, cờ `--no-liquid`)
+### A3. LRF fixed ✅ `--model lrf_fixed`
 - K=64, hop=128, nh=64, order=4, delay=64, fmin=40, fmax=7600.
 - τ cố định bằng giá trị khởi tạo vật lý: băng thông gammatone 1.019·ERB(f), theo Hohmann.
-- 37 504 tham số.
+- 37 504 tham số với 2 nguồn; 45,824 với 4 nguồn (41,664 dùng thật).
 
-### A4. LRF liquid ⭐ (đã có, mặc định)
+### A4. LRF liquid ⭐ ✅ `--model lrf`
 - Như A3, thêm head `dtau` với log τ = log τ₀ + 2·tanh(W h), tức `tau_range=2.0`.
-- 37 504 tham số.
+- 37 504 tham số với 2 nguồn; 45,824 với 4 nguồn.
 
-### A5. LRF liquid + IF (đã có, cờ `--ifeat`)
-- Bộ điều khiển nhận thêm độ lệch tần số tức thời của mỗi dải.
-- 41 600 tham số.
+### A5. LRF liquid + IF ✅ `--model lrf_if`
+- Bộ điều khiển nhận thêm độ lệch tần số tức thời của mỗi dải (`configs/lrf_if.yaml`, `inherit: lrf`, `ifeat: true`).
+- 41 600 tham số với 2 nguồn; 49,920 với 4 nguồn.
 - ⚠️ Run trước đã gặp NaN (`liquid_if.resume.log`), cần theo dõi.
 
-### A6. Conv-TasNet-tiny causal (dùng kiến trúc có sẵn, thu nhỏ)
+### A6. Conv-TasNet-tiny causal ✅ `--model convtasnet_tiny`
 | Mục | Giá trị |
 |---|---|
-| Nguồn code | Asteroid `ConvTasNet(causal=True)` hoặc `demucs/tasnet.py` trong Demucs v2 ⚠️ (kiểm tra tên cờ). **Không dùng** `torchaudio.models.ConvTasNet`, vì theo tôi biết bản này không có chế độ causal. |
+| Nguồn code | **Tự viết** ở `src/models/convtasnet_tiny.py` theo Luo & Mesgarani (2019), bản causal (conv giãn causal, cLN), không phụ thuộc Asteroid, để streaming có state theo cùng hợp đồng với LRF. Mask softmax theo nguồn (`model.mask_act`, có thể đổi sang sigmoid như paper hoặc relu như Asteroid). |
 | Điểm khởi đầu | N=64, L=16 (1 ms), B=32, H=40, P=3, X=4, R=2, cLN (causal) |
-| Mục tiêu | Khoảng 40k tham số. Đếm lại bằng code rồi chỉnh H hoặc X. |
-| Lưu ý | Receptive field ngắn, khoảng vài chục ms. Đây là đặc điểm của model ở ngân sách này, cần ghi rõ trong bài. |
+| Tham số | **46,833** (4 nguồn) với đúng cấu hình khởi đầu, sát LRF (45,824) nên giữ nguyên. Độ trễ L/2 + L/2 = 16 mẫu (1 ms), 94.59 MMAC/s |
+| Lưu ý | Receptive field 496 mẫu (31 ms) cho các lớp conv; cLN thì nhìn toàn bộ quá khứ. Đây là đặc điểm của model ở ngân sách này, cần ghi rõ trong bài. |
 | Train | Dùng **trainer của LRF** (cùng loss, bước, augmentation), không dùng trainer của Asteroid |
 
 ---
@@ -173,19 +174,19 @@ Mixture 16k mono → upsample lên 44.1k và nhân thành stereo → chạy mode
 
 ## 5. Ablation và phân tích (theo proposal)
 
-Mọi ablation dùng công thức train của nhóm A, 3 seed, chỉ đổi đúng một yếu tố. ✅ = đã có trong code, 🛠 = cần thêm code.
+Mọi ablation dùng công thức train của nhóm A, 3 seed, chỉ đổi đúng một yếu tố. Tất cả đã chạy được, không cần thêm code: dùng `--set model.<key>=...` trên `--model lrf`, riêng AB1 dùng config riêng. Lệnh copy sẵn ở `docs/05`.
 
-| # | Ablation | Các mức | Code |
+| # | Ablation | Các mức | Cách chạy |
 |---|---|---|---|
-| AB1 | Chế độ τ | cố định / **học được nhưng tĩnh** / thích nghi | ✅ fixed và liquid; 🛠 bản tĩnh (đổi `logtau0` từ buffer thành `nn.Parameter`) |
-| AB2 | Bậc bộ lọc | 1, 2, 3, 4 | 🛠 thêm cờ `--order` vào `train.py` (model đã có tham số `order`) |
-| AB3 | Bộ điều khiển | CfC / GRU | 🛠 trùng với A2 |
-| AB4 | Đặc trưng IF | có / không | ✅ `--ifeat` |
-| AB5 | Số dải K | 32, 64, 96 | ✅ `--K` |
-| AB6 | Độ dài khối (hop) | 64 (4 ms), 128 (8 ms), 256 (16 ms) | ✅ `--hop` |
-| AB7 | Độ trễ tổng hợp | delay 32, 64, 128 mẫu | 🛠 thêm cờ `--delay` |
-| AB8 | Biên độ chỉnh τ | `tau_range` 1.0, 2.0, 3.0 | 🛠 thêm cờ |
-| AB9 | Kích thước CfC | nh 64, 128 | ✅ `--nh` (đã có run `liquid128`, 115k tham số) |
+| AB1 | Chế độ τ | cố định / **học được nhưng tĩnh** / thích nghi | `--model lrf_fixed` / `--model lrf_static` (`learn_tau0: true`) / `--model lrf` |
+| AB2 | Bậc bộ lọc | 1, 2, 3, 4 | `--set model.order=1` … |
+| AB3 | Bộ điều khiển | CfC / GRU | `--set model.ctrl=gru` (với liquid); không liquid thì là A2 vs A3 |
+| AB4 | Đặc trưng IF | có / không | `--model lrf_if` (A5) vs `--model lrf` |
+| AB5 | Số dải K | 32, 64, 96 | `--set model.K=32` |
+| AB6 | Độ dài khối (hop) | 64 (4 ms), 128 (8 ms), 256 (16 ms) | `--set model.hop=64` |
+| AB7 | Độ trễ tổng hợp | delay 32, 64, 128 mẫu | `--set model.delay=32` |
+| AB8 | Biên độ chỉnh τ | `tau_range` 1.0, 2.0, 3.0 | `--set model.tau_range=1.0` |
+| AB9 | Kích thước CfC | nh 64, 128 | `--set model.nh=128` (đã có run cũ `liquid128`, 115k tham số) |
 
 ### Phân tích trần oracle (`oracle.py`, không cần train)
 - Áp mặt nạ lý tưởng (IRM) lên dãy bộ lọc, quét bậc 1–4, K, delay.
@@ -204,12 +205,12 @@ Mọi ablation dùng công thức train của nhóm A, 3 seed, chỉ đổi đú
 - [x] Seed: `--seed N` seed cho `random`, `numpy`, `torch` và `RemixDataset`.
 - [ ] Chốt số bước (20k hay 30k). Vẽ đường vocals SDR trên tập valid của các run cũ: nếu vẫn tăng ở 20k thì tăng số bước cho **toàn bộ** nhóm A.
 - [x] Resume lưu và nạp trạng thái Adam và RNG. Run có resume cho ra đúng cùng trọng số với run chạy một mạch (đã có test).
-- [ ] Thêm `--ctrl {cfc,gru}`, `--order`, `--delay`, `--tau-range`, `--static-tau` (tức τ học được nhưng tĩnh).
+- [x] Thêm `ctrl {cfc,gru}`, `order`, `delay`, `tau_range` và τ học được nhưng tĩnh (`learn_tau0`, `configs/lrf_static.yaml`). Tất cả là key trong `configs/lrf.yaml`, đổi bằng `--set model.<key>=...`.
 - [x] Chuyển LRF sang `src/models/lrf.py`: `configs/lrf.yaml` (A4), `configs/lrf_fixed.yaml` (A3). A5 = `--set model.ifeat=true`. Output khớp với code cũ (có test).
-- [ ] Viết `models/stft_erb_gru.py` (A1) và `models/convtasnet_tiny.py` (A6). Trainer đã nhận model theo tên (`--model`).
+- [x] Viết `models/stft_erb_gru.py` (A1) và `models/convtasnet_tiny.py` (A6), cùng `configs/gammatone_gru.yaml` (A2) và `configs/lrf_if.yaml` (A5).
 - [ ] Cho UMX và Conv-TasNet đọc dữ liệu qua `RemixDataset` / `TrackDataset` (không còn wav 16k trên đĩa).
 - [ ] Loader cho MoisesDB và MUSDB18-XL (mục 1.4). Với XL, mixture phải đọc từ file.
-- [ ] Chạy lại `test_model.py` (kiểm tra causal, ổn định, streaming khớp offline) cho mỗi model mới.
+- [x] Kiểm tra causal, ổn định, streaming khớp offline cho mỗi model mới: `tests/test_group_a.py`.
 
 ---
 
