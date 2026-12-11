@@ -91,3 +91,6 @@ push/
 .env
 *.local.yaml
 .claude/settings.local.json
+
+# Notebook templates (docs/kaggle.ipynb, docs/colab.ipynb): may hold secrets or outputs, keep them local
+docs/*.ipynb
