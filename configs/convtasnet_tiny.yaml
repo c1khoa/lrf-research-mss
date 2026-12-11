@@ -1,0 +1,17 @@
+# A6 "Conv-TasNet-tiny", causal (docs/00 section 2). Code: src/models/convtasnet_tiny.py.
+# Sizes: the docs/00 starting point (Luo & Mesgarani 2019 notation); ~47k parameters with 4 sources.
+# Trained with the shared recipe of configs/train.yaml (same loss, steps, data), not Asteroid's.
+
+model:
+  name: convtasnet_tiny
+  N: 64                                 # encoder filters (basis functions)
+  L: 16                                 # encoder filter length, samples (1 ms); stride = hop = delay = L / 2
+  B: 32                                 # bottleneck channels
+  H: 40                                 # channels inside each block
+  Sc: 32                                # skip-connection channels (= B, as in the paper)
+  P: 3                                  # depthwise kernel size
+  X: 4                                  # blocks per repeat, dilations 1, 2, 4, 8
+  R: 2                                  # repeats; receptive field = L + L/2 R (P-1)(2^X - 1) = 496 samples (31 ms)
+  mask_act: softmax                     # over sources (sources sum to the decoded mixture, as every group-A model);
+                                        # the paper uses sigmoid, Asteroid relu (both accepted)
+  eps: 1.0e-8                           # guard in cLN

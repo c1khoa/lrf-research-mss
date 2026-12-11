@@ -21,9 +21,11 @@ model:
 
   # controller (slow path, once per hop)
   hop: 128                              # block size, samples (8 ms); total latency = hop + delay = 12 ms
-  nh: 64                                # CfC hidden size
+  ctrl: cfc                             # controller cell: cfc (Hasani et al. 2022) or gru (A2 / AB3, nn.GRUCell)
+  nh: 64                                # controller hidden size
   energy_div: 10.0                      # controller input = log(band power) / energy_div
   liquid: true                          # controller also sets the time constants: the A4 / A3 switch
+  learn_tau0: false                     # true: tau0 is a learned parameter, still constant in time (AB1, with liquid: false)
   tau_range: 2.0                        # log tau = log tau0 + tau_range * tanh(W h), bounded around the init
   smooth: false                         # ramp masks linearly within each hop (no zipper steps)
   ifeat: false                          # controller also sees per-band instantaneous-frequency deviation (A5)

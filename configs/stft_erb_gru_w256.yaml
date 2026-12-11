@@ -1,0 +1,7 @@
+# A1 variant (docs/00 section 2): window 256 (16 ms), hop 128 (8 ms) = LRF's control rate; latency 16 ms.
+
+inherit: stft_erb_gru
+
+model:
+  win: 256
+  hop: 128

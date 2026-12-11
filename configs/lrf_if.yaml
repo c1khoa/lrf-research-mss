@@ -1,0 +1,7 @@
+# A5 "LRF liquid + IF" (docs/00 section 2): A4 (configs/lrf.yaml) whose controller also reads the per-band
+# instantaneous-frequency deviation. Same as --model lrf --set model.ifeat=true.
+
+inherit: lrf
+
+model:
+  ifeat: true

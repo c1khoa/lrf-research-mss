@@ -1,0 +1,8 @@
+# AB1 middle level "learned but static tau" (docs/00 section 5): A3 LRF fixed (configs/lrf_fixed.yaml) whose
+# per-band time constants are trained, then constant in time. AB1 = lrf_fixed / lrf_static / lrf.
+# +K parameters (log tau0 per band).
+
+inherit: lrf_fixed
+
+model:
+  learn_tau0: true

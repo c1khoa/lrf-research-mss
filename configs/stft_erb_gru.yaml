@@ -1,0 +1,25 @@
+# A1 "STFT-ERB+GRU", RNNoise-style (docs/00 section 2). Code: src/models/stft_erb_gru.py.
+# Same band layout and controller size as A2 (configs/gammatone_gru.yaml); only the front end differs (Q1).
+# Variant with LRF's control rate: configs/stft_erb_gru_w256.yaml.
+
+model:
+  name: stft_erb_gru
+
+  # STFT
+  win: 192                              # samples (12 ms), sqrt-Hann; latency = win samples (hop + delay), as LRF
+  hop: 96                               # samples (6 ms); win must be a multiple of hop (50 % overlap here)
+
+  # bands (same as LRF, configs/lrf.yaml)
+  K: 64                                 # triangular bands, centres equally spaced on the ERB-rate scale
+  fmin: 40.0                            # Hz, lowest centre
+  fmax: 7600.0                          # Hz, highest centre
+  erb:                                  # ERB scale, Glasberg & Moore (1990), as in configs/lrf.yaml
+    rate_scale: 21.4
+    rate_slope: 0.00437
+    bw_min: 24.7
+    bw_div: 9.265
+
+  # controller
+  nh: 64                                # GRU hidden size, = LRF nh: 41,600 parameters with 4 sources (A2: 41,728 without its unused tau head)
+  energy_div: 10.0                      # controller input = log(band power) / energy_div, as LRF
+  eps: 1.0e-8                           # guard inside log(band power)

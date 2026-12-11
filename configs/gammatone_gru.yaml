@@ -1,0 +1,7 @@
+# A2 "Gammatone+GRU" (docs/00 section 2): A3 LRF fixed (configs/lrf_fixed.yaml) with the CfC controller replaced by
+# a GRU cell of the same hidden size. Q1 = A1 vs A2 (STFT vs gammatone front end), Q2 = A2 vs A3 (GRU vs CfC).
+
+inherit: lrf_fixed
+
+model:
+  ctrl: gru

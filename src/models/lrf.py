@@ -6,9 +6,11 @@ Fast path, per sample: K bands, each a cascade of `order` identical complex one-
 Synthesis (Hohmann 2002): each band is phase-rotated and delayed so all impulse envelopes peak at `delay` samples,
 then summed with per-band gains -> a near-flat bank with `delay` samples of latency.
 
-Slow path, once per hop: a CfC controller reads the band log-energies and outputs
+Slow path, once per hop: a controller (`ctrl`: CfC, or a GRU cell for A2 / AB3) reads the band log-energies
+and outputs
     - per-source masks, softmax over sources (the sources always sum to the bank output);
-    - with `liquid`, next block's time constants tau (A4); without it tau stays at the physical init (A3).
+    - with `liquid`, next block's time constants tau (A4); without it tau stays at its init (A3), which is the
+      physical value or, with `learn_tau0`, a learned but static value per band (AB1).
 
 Every hyperparameter comes from configs/lrf.yaml (`model`); the old script version with the same maths is
 proposal/Newpaper/lrf/model.py (outputs match it exactly, see tests/test_lrf.py).
@@ -59,18 +61,22 @@ class CfC(nn.Module):
 @register("lrf")
 class LRF(nn.Module):
     def __init__(self, *, S, fs, K, fmin, fmax, order, bw_factor, erb, delay, synth_ir_len, hop, nh, energy_div,
-                 liquid, tau_range, smooth, ifeat, eps):
+                 ctrl, liquid, learn_tau0, tau_range, smooth, ifeat, eps):
         super().__init__()
         self.S, self.fs, self.K, self.order, self.delay, self.hop, self.nh = S, fs, K, order, delay, hop, nh
         self.energy_div, self.liquid, self.tau_range, self.smooth, self.ifeat, self.eps = (
             energy_div, liquid, tau_range, smooth, ifeat, eps)
+        self.ctrl_type, self.learn_tau0 = ctrl, learn_tau0
 
         # centre frequencies and physical init of the time constants
         f = torch.tensor(erb.space(fmin, fmax, K), dtype=torch.float64)
         bw = bw_factor * erb.bandwidth(f)
         tau0 = 1 / (2 * math.pi * bw)
         self.register_buffer("omega", (2 * math.pi * f / fs).float())
-        self.register_buffer("logtau0", torch.log(tau0).float())
+        if learn_tau0:                                                  # AB1: learned, then fixed in time
+            self.logtau0 = nn.Parameter(torch.log(tau0).float())
+        else:
+            self.register_buffer("logtau0", torch.log(tau0).float())
         self.register_buffer("bw", (2 * math.pi * erb.bandwidth(f) / fs).float())  # IF features in ERB units
 
         # synthesis alignment and gains from the init impulse responses h_k[j] = (1-r)^n C(j+n-1, n-1) a^j
@@ -81,7 +87,13 @@ class LRF(nn.Module):
         self.g_im = nn.Parameter(torch.zeros(K))
 
         # controller
-        self.ctrl = CfC(2 * K if ifeat else K, nh)
+        nin = 2 * K if ifeat else K
+        if ctrl == "cfc":
+            self.ctrl = CfC(nin, nh)
+        elif ctrl == "gru":                                             # A2 / AB3: same interface (x, h) -> h
+            self.ctrl = nn.GRUCell(nin, nh)
+        else:
+            raise ValueError(f"model.ctrl must be cfc or gru, got {ctrl!r}")
         self.mask = nn.Linear(nh, S * K)
         self.dtau = nn.Linear(nh, K)
         nn.init.zeros_(self.dtau.weight)                                # start exactly at the physical init
@@ -97,8 +109,9 @@ class LRF(nn.Module):
                    K=int(m("K")), fmin=float(m("fmin")), fmax=float(m("fmax")), order=int(m("order")),
                    bw_factor=float(m("bw_factor")), erb=ERB(**{k: float(v) for k, v in m("erb").items()}),
                    delay=int(m("delay")), synth_ir_len=int(m("synth_ir_len")),
-                   hop=int(m("hop")), nh=int(m("nh")), energy_div=float(m("energy_div")), liquid=bool(m("liquid")),
-                   tau_range=float(m("tau_range")), smooth=bool(m("smooth")), ifeat=bool(m("ifeat")),
+                   hop=int(m("hop")), nh=int(m("nh")), energy_div=float(m("energy_div")), ctrl=str(m("ctrl")),
+                   liquid=bool(m("liquid")), learn_tau0=bool(m("learn_tau0")), tau_range=float(m("tau_range")),
+                   smooth=bool(m("smooth")), ifeat=bool(m("ifeat")),
                    eps=float(m("eps")))
 
     def _synthesis(self, f, tau0, L):
@@ -203,7 +216,8 @@ class LRF(nn.Module):
                       + S * K                              # per-source masks
                       + (S * K if self.smooth else 0))     # mask ramp within the hop
         nin = 2 * K if self.ifeat else K
-        per_hop = ((nin + nh) * nh + 4 * nh * nh           # CfC: bb, f1, f2, ta, tb
+        rnn = (nin + nh) * nh + 4 * nh * nh if self.ctrl_type == "cfc" else 3 * (nin + nh) * nh
+        per_hop = (rnn                                     # CfC: bb, f1, f2, ta, tb; GRU: 3 gates on [x, h]
                    + nh * S * K                            # mask head
                    + (nh * K if self.liquid else 0)        # tau head
                    + (K if self.ifeat else 0))             # IF normalisation by the ERB bandwidth
