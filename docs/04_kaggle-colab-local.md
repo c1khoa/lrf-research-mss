@@ -21,7 +21,7 @@ Mỗi lần chạy, script làm theo thứ tự:
 `docs/kaggle.ipynb` và `docs/colab.ipynb` là hai notebook nội bộ, **đã ghi sẵn token** DagsHub (và Kaggle key cho Colab) nên không cần cài Secrets. Cả hai nằm trong `.gitignore` (`docs/*.ipynb`) nên không bao giờ bị push. **Đừng gỡ dòng đó khỏi `.gitignore`**, vì repo GitHub đang public. Cũng đừng Share/Publish notebook có token trên Kaggle hay Colab.
 
 Mỗi notebook có **2 cell**:
-- **Cell 1 (setup):** đặt token và `git clone` (hoặc `git pull` nếu đã clone). Không cần sửa gì.
+- **Cell 1 (setup):** đặt token, `git clone` (hoặc `git pull`), rồi `run.sh --setup-only`: cài package, lấy dataset (Colab: tải từ Kaggle lần đầu), in đường dẫn dataset và danh sách experiment MLflow để kiểm tra. Không cần sửa gì.
 - **Cell 2 (train):** lệnh `run.sh`. Chỉ sửa cell này (`--model`, `--seed`, `--name`, `-- --set ...`).
 
 Mỗi session chạy cả hai cell. Muốn chạy run khác trong cùng session thì chỉ cần sửa và chạy lại Cell 2.
@@ -33,13 +33,14 @@ import os
 os.environ["DAGSHUB_USER"] = "c1khoa"
 os.environ["DAGSHUB_TOKEN"] = "<token DagsHub>"        # notebook nội bộ đã có sẵn giá trị
 !git clone -q https://github.com/c1khoa/lrf-research-mss.git /kaggle/working/lrf-research-mss || git -C /kaggle/working/lrf-research-mss pull -q
+!bash /kaggle/working/lrf-research-mss/script/run.sh --setup-only
 ```
 
 ```python
 !bash /kaggle/working/lrf-research-mss/script/run.sh --model lrf_fixed --seed 1
 ```
 
-**Colab.** Chọn runtime GPU. Lần đầu mất thêm vài phút để tải và giải nén dữ liệu:
+**Colab.** Chọn runtime GPU. Lần đầu Cell 1 mất thêm vài phút để tải và giải nén dữ liệu vào `/content/musdb18hq` (giống notebook cũ; script nhận cả `/content/musdb18hq` lẫn `/content/musdb18hq/musdb18hq`). Cuối Cell 1 phải thấy dòng `data: ...` có `train val test` và `mlflow experiments: [...]`:
 
 ```python
 import os
@@ -48,6 +49,7 @@ os.environ["DAGSHUB_TOKEN"] = "<token DagsHub>"
 os.environ["KAGGLE_USERNAME"] = "<user Kaggle>"
 os.environ["KAGGLE_KEY"] = "<key Kaggle>"              # hoặc KAGGLE_API_TOKEN với token kiểu mới (KGAT_...)
 !git clone -q https://github.com/c1khoa/lrf-research-mss.git /content/lrf-research-mss || git -C /content/lrf-research-mss pull -q
+!bash /content/lrf-research-mss/script/run.sh --setup-only
 ```
 
 ```python
