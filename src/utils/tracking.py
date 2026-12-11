@@ -112,6 +112,8 @@ class Tracker:
                    {metric_name(k): float(v) for k, v in values.items()}, step=step)
 
     def files(self, paths, artifact_path=None):
+        if not self.on:                                                 # self.mlflow is unset when disabled
+            return
         for p in paths:
             if os.path.exists(p):
                 self._safe(f"upload {os.path.basename(p)}", self.mlflow.log_artifact, p, artifact_path)
