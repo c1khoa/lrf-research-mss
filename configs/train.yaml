@@ -41,7 +41,7 @@ eval: # validation during training (final numbers: src/evaluate.py)
   limit: null # only the first N tracks (quick debugging); null = all 14
   chunk_seconds: 10 # shortcut: chunks run in parallel with fresh state; null = one stateful pass per track
   chunk_batch: 16 # chunks per forward pass
-  select: vocals # keep best.pt by the SDR of this target
+  select: avg # keep best.pt by this SDR: a target (vocals, ...) or avg = mean over the targets
   sdr_eps: 1.0e-9 # SDR = 10 log10(|s|^2 / (|s - y|^2 + eps) + eps); also used by evaluate.py
   figures: # full-track figures (src/evaluation/figures.py) in runs/<name>/figures/epoch_<k>/
     every: 1 # epochs between figures; 0 = never. One extra stateful pass per drawn track

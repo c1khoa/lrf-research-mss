@@ -141,3 +141,27 @@ def check_mlflow(store, out):
     rep = runs["report/t"]
     assert rep.data.tags["kind"] == "report" and "cSDR/run_a/vocals" in rep.data.metrics
     assert "report/tables.md" in {f.path for f in c.list_artifacts(rep.info.run_id, "report")}
+
+
+def test_resume_with_new_select_recomputes_best(toy_yaml, tmp_path):
+    """A run picked by vocals (old checkpoint: no `select` key) resumed with eval.select=avg: best becomes the
+    mean over the targets from valid.csv, and best.pt is rewritten when that best is the resumed step."""
+    out = tmp_path / "runs"
+    sets = quick(out)[1::2] + ["eval.select=vocals"]
+    cfg = load_run_config(["musdb", "train", toy_yaml], sets)
+    t = Trainer(cfg, str(out / "c"))
+    t.epochs = 1
+    from utils.config import save_config
+    save_config(cfg, str(out / "c" / "config.yaml"))
+    t.fit()
+    for f in ("last.pt", "best.pt"):                                   # as written before `select` was saved
+        ck = torch.load(out / "c" / f, weights_only=False)
+        ck.pop("select")
+        torch.save(ck, out / "c" / f)
+    t2 = Trainer(load_run_config(["musdb", "train", toy_yaml], sets[:-1] + ["eval.select=avg"]), str(out / "c"))
+    t2.resume(str(out / "c" / "last.pt"))
+    row = next(csv.DictReader(open(out / "c" / "valid.csv")))
+    avg = sum(float(row[k]) for k in t2.targets) / len(t2.targets)
+    assert t2.best == pytest.approx(avg)
+    best = torch.load(out / "c" / "best.pt", weights_only=False)
+    assert best["select"] == "avg" and best["step"] == 2 and best["best"] == pytest.approx(avg)

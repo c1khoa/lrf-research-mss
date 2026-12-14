@@ -5,7 +5,8 @@ Per run directory runs/<name>/:
     log.txt            everything printed to the console
     train.csv          every `log.every` steps: mean loss terms, grad norm, lr, s/step
     valid.csv          every epoch: SDR per target and of the mixture (sum of estimates vs input)
-    last.pt / best.pt  model + optimizer + step/epoch + RNG states; best by eval.select
+    last.pt / best.pt  model + optimizer + step/epoch + RNG states; best by eval.select (a target, or avg =
+                       mean SDR over the targets, mixture excluded)
     nonfinite_<k>.pt   the first batches whose gradient was not finite (skipped)
     mlflow_run_id      the MLflow run of this run (configs/train.yaml: mlflow); --resume logs into the same one
 
@@ -17,7 +18,7 @@ and checkpoints/ (mlflow.checkpoints), uploaded after every epoch so a killed se
 Resuming continues exactly where last.pt stopped: Adam state, step, epoch, best score and RNG states are
 restored, and the data of every epoch is fixed by (seed, epoch, idx) (src/data/dataset.py).
 """
-import math, os, random, time
+import csv, math, os, random, time
 
 import numpy as np, torch
 from torch.utils.data import DataLoader
@@ -88,7 +89,8 @@ class Trainer:
         self.chunk_batch = int(need(cfg, "eval.chunk_batch"))
         self.select = need(cfg, "eval.select")
         self.sdr_eps = float(need(cfg, "eval.sdr_eps"))
-        assert self.select in self.targets, f"eval.select {self.select!r} is not one of {self.targets}"
+        assert self.select in self.targets + ["avg"], \
+            f"eval.select {self.select!r} is not one of {self.targets + ['avg']}"
         self.fig_every = int(need(cfg, "eval.figures.every"))
         names, pick = self.valid_set.names[:self.n_valid], need(cfg, "eval.figures.tracks")
         self.fig_tracks = [i for i, n in enumerate(names) if pick is None or n in set(pick)]
@@ -104,7 +106,7 @@ class Trainer:
         self.step, self.epoch, self.best, self.dumps = 0, 0, -math.inf, 0
 
     def _state(self):
-        return {"step": self.step, "epoch": self.epoch, "best": self.best, "dumps": self.dumps,
+        return {"step": self.step, "epoch": self.epoch, "best": self.best, "select": self.select, "dumps": self.dumps,
                 "model": self.model.state_dict(), "optim": self.opt.state_dict(), "config": self.cfg,
                 "rng": {"torch": torch.get_rng_state(), "numpy": np.random.get_state(), "python": random.getstate()}}
 
@@ -122,7 +124,34 @@ class Trainer:
         torch.set_rng_state(ck["rng"]["torch"])
         np.random.set_state(ck["rng"]["numpy"])
         random.setstate(ck["rng"]["python"])
+        old = ck.get("select", "vocals")              # checkpoints before `select` was saved: selected by vocals
+        if old != self.select:
+            self.best, at = self._best_from_csv()
+            if at == self.step:                       # the best epoch is the one being resumed: it is last.pt
+                self._save("best.pt")
+                note = "best.pt rewritten from last.pt"
+            else:
+                note = f"best.pt on disk is still the {old} pick until beaten"
+            self.log.info(f"  eval.select changed {old} -> {self.select}: best recomputed from valid.csv "
+                          f"({self.best:.2f} dB at step {at}); {note}")
         self.log.info(f"resumed from {path}: step {self.step}, epoch {self.epoch}, best {self.select} {self.best:.2f} dB")
+
+    def score(self, val):
+        """The selection score of one validation result (eval.select)."""
+        if self.select == "avg":
+            return float(np.mean([val[t] for t in self.targets]))
+        return val[self.select]
+
+    def _best_from_csv(self):
+        """(best score of eval.select, its step) over the rows of valid.csv up to the resumed step; (-inf, None)
+        without rows."""
+        path = os.path.join(self.dir, "valid.csv")
+        if not os.path.exists(path):
+            return -math.inf, None
+        with open(path, newline="") as f:
+            rows = [r for r in csv.DictReader(f) if int(r["step"]) <= self.step]
+        return max(((self.score({t: float(r[t]) for t in self.targets}), int(r["step"])) for r in rows),
+                   default=(-math.inf, None))
 
     def lr_at(self, step):
         """Cosine decay from lr to lr_floor * lr over the run (same schedule for every run: fair ablations)."""
@@ -301,20 +330,21 @@ class Trainer:
         val = self.validate()
         t_val = time.time() - t_val
 
-        improved = val[self.select] > self.best
-        prev, self.best = self.best, max(self.best, val[self.select])
+        score = self.score(val)
+        improved = score > self.best
+        prev, self.best = self.best, max(self.best, score)
         self._save("last.pt")
         if improved:
             self._save("best.pt")
         self.log.csv("valid", {"step": self.step, "epoch": self.epoch, **{k: round(v, 4) for k, v in val.items()},
                                "best": int(improved), "seconds": round(t_val, 1)})
         self.track.metrics({**{f"valid/{k}": v for k, v in val.items()}, f"valid/best_{self.select}": self.best,
-                            "epoch": self.epoch}, self.step)
+                            **({"valid/avg": score} if self.select == "avg" else {}), "epoch": self.epoch}, self.step)
 
         elapsed = time.time() - t_start
         done = self.step - steps_start
         eta = elapsed / max(done, 1) * (self.steps - self.step)
-        mark = f"  ★ best {self.select}" + ("" if prev == -math.inf else f" (+{val[self.select] - prev:.2f})") \
+        mark = f"  ★ best {self.select}" + ("" if prev == -math.inf else f" (+{score - prev:.2f})") \
             if improved else ""
         self.log.info(f"epoch {self.epoch:>{width}}/{self.epochs} · step {self.step:,}/{self.steps:,} · "
                       f"{sps:.2f} s/step · elapsed {fmt_duration(elapsed)} · ETA {fmt_duration(eta)}")
