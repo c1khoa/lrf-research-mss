@@ -13,7 +13,9 @@
 #   DATA=PATH      MUSDB18-HQ root (the folder with test/); default: dataset.root of configs/musdb.yaml
 #   PY=python      interpreter (default: python of the active env, e.g. conda activate lrf-env)
 #   LIMIT=N        only the first N test tracks (evaluate.limit); the tag gets _limN
-#   FIGS=1         also draw per-track figures for every test track (slow; default off)
+#   FIGS=1         also draw per-track figures + 10 s audio for every test track (tracks/<model>/<track>/: STFT,
+#                  waveforms, LRF tau; ~1 GB per model). Results go to results/<name>_figs/, so a model
+#                  already evaluated without figures is evaluated again there; the mixture is left out
 #   MIXTURE=0      skip the mixture baseline (default: evaluated once, results/mixture/)
 #   REPORT=1       also run src/report.py inside each results/<name>/ (default off: one model, no seeds)
 #   MLFLOW=1       also log each evaluation as a report/<name> run on MLflow / DagsHub (default off)
@@ -70,14 +72,14 @@ if [ -n "${DATA:-}" ]; then
   [ -d "$DATA/test" ] || { echo "DATA=$DATA has no test/ folder" >&2; exit 1; }
   SETS+=(--set "dataset.root=$DATA")
 fi
-suffix="${LIMIT:+_lim$LIMIT}"
+suffix="$([ "${FIGS:-0}" = 1 ] && echo _figs)${LIMIT:+_lim$LIMIT}"
 
 MODELS=()
 for n in ${NAMES[@]+"${NAMES[@]}"}; do
   case " $SKIP " in *" $n "*) echo "skip $n (in SKIP)"; continue ;; esac
   MODELS+=("run:$n")
 done
-[ "${MIXTURE:-1}" = 1 ] && MODELS+=("mixture")
+[ "${MIXTURE:-1}" = 1 ] && [ "${FIGS:-0}" != 1 ] && MODELS+=("mixture")   # no figures for the mixture
 TOTAL=${#MODELS[@]}
 echo "── $TOTAL evaluations, $JOBS at a time, $THREADS thread(s) each · logs: $LOGS/<tag>.log"
 

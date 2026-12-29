@@ -15,7 +15,9 @@
 #   4. script/eval_all.sh: JOBS evaluations at a time, one thread each; with MLFLOW=1 (default here) every model
 #      is logged to DagsHub as soon as it is done (summary.csv, per-track csv, models.csv; no audio), so
 #      nothing is lost if the session hits Kaggle's 12 h limit
-#   5. /kaggle/working/results_eval.zip (Output tab after "Save Version"): results/ without audio
+#   5. /kaggle/working/results_eval.zip (Output tab after "Save Version"): every csv / log / figure of results/
+#      and the demo audio of examples/ (10 s of 2 test tracks per model, ~2-3 MB per model); the per-track
+#      audio of FIGS=1 (tracks/.../audio/, ~0.7 GB per model) stays out of the zip but is in /kaggle/working
 #
 # Env: DAGSHUB_TOKEN (+ DAGSHUB_USER) as in Cell 1; JOBS, LIMIT, FIGS, SKIP, MLFLOW, REDO as in eval_all.sh.
 set -euo pipefail
@@ -35,12 +37,12 @@ NAMES=()
 MIX="${MIXTURE:-1}"
 while IFS= read -r n; do
   case "$n" in "") ;; "#mixture-done") MIX=0; echo "  mixture: already evaluated on MLflow, skipped" ;; *) NAMES+=("$n") ;; esac
-done < <(python - "$SKIP" "${REDO:-0}" "${LIMIT}" "$@" <<'PY'
+done < <(python - "$SKIP" "${REDO:-0}" "${LIMIT}" "$([ "${FIGS:-0}" = 1 ] && echo _figs)" "$@" <<'PY'
 import sys
 sys.path.insert(0, "src")
 import mlflow
 from utils.config import load_config, need
-skip, redo, limit, wanted = set(sys.argv[1].split()), sys.argv[2] == "1", sys.argv[3], sys.argv[4:]
+skip, redo, limit, suffix, wanted = set(sys.argv[1].split()), sys.argv[2] == "1", sys.argv[3], sys.argv[4], sys.argv[5:]
 cfg = load_config("train")
 mlflow.set_tracking_uri(need(cfg, "mlflow.tracking_uri"))
 exp = [need(cfg, "mlflow.experiment")]
@@ -65,8 +67,8 @@ for n in names:
         print(f"  {n}: no training run on MLflow, skipped", file=sys.stderr)
     elif n not in finished:
         print(f"  {n}: still training, skipped", file=sys.stderr)
-    elif n in done:
-        print(f"  {n}: already evaluated on MLflow (report/{n}), skipped (REDO=1 to redo)", file=sys.stderr)
+    elif n + suffix in done:
+        print(f"  {n}: already evaluated on MLflow (report/{n}{suffix}), skipped (REDO=1 to redo)", file=sys.stderr)
     else:
         print(n)
 PY
@@ -92,7 +94,8 @@ import os, zipfile
 with zipfile.ZipFile("/kaggle/working/results_eval.zip", "w", zipfile.ZIP_DEFLATED) as z:
     for d, _, files in os.walk("results"):
         for f in files:
-            if not f.endswith((".wav", ".npz")):
-                z.write(os.path.join(d, f))
+            path = os.path.join(d, f)
+            if not (f.endswith(".wav") and f"{os.sep}tracks{os.sep}" in path):   # per-track audio: too big
+                z.write(path)
 PY
 exit $status
