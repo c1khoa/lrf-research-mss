@@ -194,7 +194,7 @@ Mọi thứ vẫn ghi ra đĩa như trên; MLflow là bản sao để xem trên 
 | Khi train xong | `figures/final_best/` (mọi bài valid, `best.pt`), `log.txt` cuối cùng |
 
 - **Resume:** run id được lưu ở `runs/<name>/mlflow_run_id`; `--resume` log tiếp vào đúng run cũ.
-- **`evaluate.py`:** tạo một run riêng `report/<tag>` (tag `kind=report`). Metrics là `<metric>/<model>/<stem>` lấy từ `summary.csv` (ví dụ `cSDR/run_lrf_liquid_s0/vocals`); artifacts là các file của `results/<tag>/` (csv, `report/`, png), không có audio.
+- **`evaluate.py`:** mỗi model một run riêng: `report/<tag>` (1 model) hoặc `report/<tag>/<model>` (nhiều model), tag `kind=report`, `model`. Metrics là `eval_<split>/<metric>/<stem>` và `eval_<split>/<metric>/avg` lấy từ `summary.csv` (ví dụ `eval_valid/cSDR/vocals`). Tên model **không** nằm trong key, nên ở chế độ Chart mỗi key là một chart so sánh mọi model. Artifacts (ở run của model đầu tiên) là các file của `results/<tag>/` (csv, `report/`, png), không có audio.
 
 ## Các model hiện có
 

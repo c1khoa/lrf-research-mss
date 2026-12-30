@@ -18,9 +18,11 @@ Output in results/<tag>/ (an existing non-empty folder is never appended to):
                      trace such as LRF's tau vs the stems; src/evaluation/figures.py)
     report/          tables, Wilcoxon tests and figures from src/report.py (evaluate.report)
 
-MLflow (configs/train.yaml: mlflow): one run "report/<tag>" (tag kind=report) per evaluation, separate from the
-training runs: params = the flattened config, metrics <metric>/<model>/<source> from summary.csv, artifacts =
-every file of results/<tag>/ with an mlflow.upload_ext extension (tables, csv, report, figures; no audio).
+MLflow (configs/train.yaml: mlflow): one run per model, "report/<tag>" (single model) or "report/<tag>/<model>"
+(tags kind=report, model), separate from the training runs: params = the flattened config, metrics
+eval_<split>/<metric>/<source> and eval_<split>/<metric>/avg from summary.csv (no model name in the key, so one
+chart compares every model), artifacts (first model's run) = every file of results/<tag>/ with an
+mlflow.upload_ext extension (tables, csv, report, figures; no audio).
 """
 import argparse, gc, os, sys, time
 
@@ -236,14 +238,32 @@ def main(argv=None):
     log.info(f"\n  saved to {log.dir}")
     if need(cfg, "evaluate.report"):
         build_report([out], os.path.join(out, "report"), cfg)
-    track = Tracker(cfg, log)
-    track.start(f"report/{tag}", {"kind": "report", "tag": tag, "models": a.models,
-                                  "split": need(cfg, "evaluate.split"), "tracks": n}, flatten(cfg))
-    track.metrics({f"{k}/{s['model']}/{s['source']}": s[k] for s in summary for k in ("cSDR", "SIR", "SAR", "uSDR")},
-                  0)
-    track.tree(out)
-    track.end("FINISHED")
+    log_mlflow(cfg, log, tag, a.models.split(","), summary, n, out)
     log.close()
+
+
+def mlflow_metrics(rows, split):
+    """summary rows of ONE model -> eval_<split>/<metric>/<source> and .../avg (mean of the sources). The model
+    is not in the key: it is the MLflow run, so the chart of a key compares every model (one line/bar per run)."""
+    keys = ("cSDR", "SIR", "SAR", "uSDR")
+    out = {f"eval_{split}/{k}/{r['source']}": r[k] for r in rows for k in keys}
+    out.update({f"eval_{split}/{k}/avg": float(np.mean([r[k] for r in rows])) for k in keys})
+    return out
+
+
+def log_mlflow(cfg, log, tag, specs, summary, n, out):
+    """One MLflow run per model: "report/<tag>" for a single model, "report/<tag>/<model>" otherwise (tags
+    kind=report, model). The files of results/<tag>/ go to the first of these runs."""
+    split = need(cfg, "evaluate.split")
+    for i, spec in enumerate(specs):
+        track = Tracker(cfg, log)
+        name = f"report/{tag}" if len(specs) == 1 else f"report/{tag}/{file_name(spec)}"
+        track.start(name, {"kind": "report", "tag": tag, "model": spec, "models": ",".join(specs),
+                           "split": split, "tracks": n}, flatten(cfg))
+        track.metrics(mlflow_metrics([s for s in summary if s["model"] == spec], split), 0)
+        if i == 0:
+            track.tree(out)
+        track.end("FINISHED")
 
 
 if __name__ == "__main__":

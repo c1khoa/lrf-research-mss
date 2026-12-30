@@ -126,7 +126,7 @@ def check_mlflow(store, out):
     from mlflow.tracking import MlflowClient
     c = MlflowClient(f"file:{store}")
     runs = {r.info.run_name: r for r in c.search_runs([c.get_experiment_by_name("lrf-mss").experiment_id])}
-    assert set(runs) == {"a", "b", "report/t"}
+    assert set(runs) == {"a", "b", "report/t/mixture", "report/t/run_a"}
     for name in ("a", "b"):
         r = runs[name]
         assert r.info.run_id == (out / name / "mlflow_run_id").read_text().strip()
@@ -138,9 +138,11 @@ def check_mlflow(store, out):
     assert c.list_artifacts(runs["a"].info.run_id, "figures/final_best/ANiMAL-Rockshow")    # final figures uploaded
     seg = "figures/epoch_002/ANiMAL-Rockshow/060-070s"
     assert {f.path for f in c.list_artifacts(runs["a"].info.run_id, seg)} == {f"{seg}/stft.png", f"{seg}/wave.png"}
-    rep = runs["report/t"]
-    assert rep.data.tags["kind"] == "report" and "cSDR/run_a/vocals" in rep.data.metrics
-    assert "report/tables.md" in {f.path for f in c.list_artifacts(rep.info.run_id, "report")}
+    rep = runs["report/t/run_a"]                                       # one run per model, model not in the key
+    assert rep.data.tags["kind"] == "report" and rep.data.tags["model"] == "run:a"
+    assert {"eval_valid/cSDR/vocals", "eval_valid/cSDR/avg"} <= set(rep.data.metrics)
+    assert set(rep.data.metrics) == set(runs["report/t/mixture"].data.metrics)
+    assert "report/tables.md" in {f.path for f in c.list_artifacts(runs["report/t/mixture"].info.run_id, "report")}
 
 
 def test_resume_with_new_select_recomputes_best(toy_yaml, tmp_path):
